@@ -1,0 +1,186 @@
+{
+  "schema_version": "1.0.1",
+  "notes": "《像素卡砖铺》校准版核心经济与数值平衡配置表（经 Python 仿真校验：重包称重准确率约 90.7%，盲撕微亏、称重+修评稳健正收益）。",
+  "grade_multipliers": {
+    "Altered": 0.30,
+    "6.0": 0.80,
+    "6.5": 0.90,
+    "7.0": 1.00,
+    "7.5": 1.20,
+    "8.0": 1.60,
+    "8.5": 2.20,
+    "9.0": 3.50,
+    "9.5": 6.50,
+    "10.0": 15.00,
+    "BL-10": 45.00
+  },
+  "pop_multipliers": {
+    "pop_1": 1.80,
+    "pop_2_to_5": 1.35,
+    "pop_6_to_20": 1.15,
+    "pop_gt_20": 1.00
+  },
+  "shop_tiers": [
+    {
+      "tier": 1,
+      "name_cn": "巷口旧卡摊",
+      "upgrade_cost": 0,
+      "rep_required": 0,
+      "daily_visitors": 6,
+      "unlocked_eras": [1, 2],
+      "apprentice_slots": 0,
+      "display_wall_slots": 3,
+      "order_premium_mult": 1.25,
+      "target_day_range": "Day 1 - 6",
+      "expected_daily_net_profit": 2400
+    },
+    {
+      "tier": 2,
+      "name_cn": "海滨街角卡屋",
+      "upgrade_cost": 12000,
+      "rep_required": 120,
+      "daily_visitors": 7,
+      "unlocked_eras": [1, 2, 3, 5],
+      "apprentice_slots": 0,
+      "display_wall_slots": 6,
+      "order_premium_mult": 1.35,
+      "target_day_range": "Day 7 - 16",
+      "expected_daily_net_profit": 18000
+    },
+    {
+      "tier": 3,
+      "name_cn": "专业修复评级工坊",
+      "upgrade_cost": 150000,
+      "rep_required": 500,
+      "daily_visitors": 8,
+      "unlocked_eras": [1, 2, 3, 4, 5],
+      "apprentice_slots": 1,
+      "display_wall_slots": 12,
+      "order_premium_mult": 1.50,
+      "target_day_range": "Day 17 - 30",
+      "expected_daily_net_profit": 160000
+    },
+    {
+      "tier": 4,
+      "name_cn": "都市卡牌旗舰店",
+      "upgrade_cost": 2200000,
+      "rep_required": 1800,
+      "daily_visitors": 9,
+      "unlocked_eras": [1, 2, 3, 4, 5, 6],
+      "apprentice_slots": 2,
+      "display_wall_slots": 20,
+      "order_premium_mult": 1.65,
+      "target_day_range": "Day 31 - 45",
+      "expected_daily_net_profit": 1800000
+    },
+    {
+      "tier": 5,
+      "name_cn": "秘境殿堂博物馆",
+      "upgrade_cost": 35000000,
+      "rep_required": 5000,
+      "daily_visitors": 10,
+      "unlocked_eras": [1, 2, 3, 4, 5, 6],
+      "apprentice_slots": 3,
+      "display_wall_slots": 36,
+      "order_premium_mult": 1.85,
+      "target_day_range": "Day 46+",
+      "expected_daily_net_profit": 25000000
+    }
+  ],
+  "sealed_packs": [
+    {
+      "pack_id": "PACK-GEN96",
+      "name_cn": "1996《创世初版》密封补充包",
+      "unlock_tier": 1,
+      "wholesale_price": 4200,
+      "cards_per_pack": 5,
+      "light_weight_mean_g": 20.65,
+      "heavy_weight_mean_g": 21.02,
+      "weight_noise_std_g": 0.14,
+      "heavy_pack_rate": 0.32,
+      "light_pull_table": { "C": 0.55, "R": 0.37, "H": 0.08 },
+      "heavy_pull_table": { "R": 0.3495, "H": 0.65, "GRAIL_MISPRINT": 0.0005 }
+    },
+    {
+      "pack_id": "PACK-WYR99",
+      "name_cn": "1999《古龙觉醒》星云闪盲包",
+      "unlock_tier": 2,
+      "wholesale_price": 6800,
+      "cards_per_pack": 5,
+      "light_weight_mean_g": 20.80,
+      "heavy_weight_mean_g": 21.18,
+      "weight_noise_std_g": 0.14,
+      "heavy_pack_rate": 0.34,
+      "light_pull_table": { "RH": 0.88, "H": 0.12 },
+      "heavy_pull_table": { "RH": 0.30, "H": 0.70 }
+    },
+    {
+      "pack_id": "PACK-PRZ24-CASE",
+      "name_cn": "2024《万象终章》周四公盘密封整箱（12盒）",
+      "unlock_tier": 4,
+      "wholesale_price": 1800000,
+      "cards_per_pack": 12,
+      "light_weight_mean_g": 2450.0,
+      "heavy_weight_mean_g": 2472.0,
+      "weight_noise_std_g": 8.0,
+      "heavy_pack_rate": 0.40,
+      "light_pull_table": { "SAR": 0.55, "CI": 0.30, "GS": 0.15 },
+      "heavy_pull_table": { "CI": 0.25, "GS": 0.38, "PR": 0.365, "GRAIL_1OF1": 0.005 }
+    }
+  ],
+  "workshop_upgrades": [
+    {
+      "item_id": "FURN-01",
+      "name_cn": "无酸防静电实木垫",
+      "unlock_tier": 1,
+      "cost": 1200,
+      "rhythm_gold_line_bonus_pct": 10,
+      "slider_zone_bonus_pct": 12,
+      "altered_risk_reduction_pct": 0
+    },
+    {
+      "item_id": "FURN-02",
+      "name_cn": "复古黄铜节拍挂钟",
+      "unlock_tier": 1,
+      "cost": 2800,
+      "rhythm_perfect_ms_bonus": 18,
+      "slider_speed_slow_pct": 10,
+      "altered_risk_reduction_pct": 0
+    },
+    {
+      "item_id": "FURN-03",
+      "name_cn": "恒温微湿热压机 Pro",
+      "unlock_tier": 2,
+      "cost": 16000,
+      "rhythm_gold_line_bonus_pct": 18,
+      "slider_zone_bonus_pct": 18,
+      "altered_risk_reduction_pct": 25
+    },
+    {
+      "item_id": "FURN-04",
+      "name_cn": "层流无尘防静电操作罩",
+      "unlock_tier": 3,
+      "cost": 95000,
+      "rhythm_perfect_ms_bonus": 25,
+      "slider_speed_slow_pct": 18,
+      "altered_risk_reduction_pct": 35
+    },
+    {
+      "item_id": "FURN-05",
+      "name_cn": "激光全息居中封装仪",
+      "unlock_tier": 4,
+      "cost": 850000,
+      "rhythm_gold_line_bonus_pct": 28,
+      "slider_zone_bonus_pct": 25,
+      "altered_risk_reduction_pct": 45
+    }
+  ],
+  "market_ticker_events": [
+    { "event_id": "MKT-01", "headline": "世锦赛冠军卡组登顶：潮汐秘术系全线市价 +40%", "filter_key": "faction", "filter_val": "tide", "mult": 1.40 },
+    { "event_id": "MKT-02", "headline": "经典动画《秘境纪元》宣布4K重制：1996创世初版暴涨 +55%", "filter_key": "era", "filter_val": 1, "mult": 1.55 },
+    { "event_id": "MKT-03", "headline": "高仿2016金卡流窜警告：真品24K金边卡溢价 +30%", "filter_key": "rarity", "filter_val": "GS", "mult": 1.30 },
+    { "event_id": "MKT-04", "headline": "海外纪录片引爆炎龙怀旧潮：炎狱龙裔市价 +35%", "filter_key": "faction", "filter_val": "ember", "mult": 1.35 },
+    { "event_id": "MKT-05", "headline": "卡展装裱大赛开幕：所有130pt厚卡与双开折页砖 +45%", "filter_key": "slab_form", "filter_val": "130pt_relic", "mult": 1.45 },
+    { "event_id": "MKT-06", "headline": "翡翠森灵新扩展预告公布：翡翠系老闪回调 -15%（囤货良机）", "filter_key": "faction", "filter_val": "verdant", "mult": 0.85 }
+  ]
+}

@@ -1,0 +1,32 @@
+; Engine configuration file.
+; Pixel Slab Shop (像素卡砖铺) - Phase 1 Godot 4.3 Project
+
+config_version=5
+
+[application]
+
+config/name="像素卡砖铺 (Pixel Slab Shop)"
+config/description="复古 TCG 鉴宝、老卡修复与 3D 实时像素全息评级砖展示原型"
+run/main_scene="res://scenes/showcase_demo.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://assets/textures/cards/card_ember_dragon.png"
+
+[autoload]
+
+DataRegistry="*res://autoload/data_registry.gd"
+
+[display]
+
+window/size/viewport_width=1120
+window/size/viewport_height=720
+window/size/resizable=true
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+anti_aliasing/quality/msaa_2d=0
+anti_aliasing/quality/msaa_3d=0
