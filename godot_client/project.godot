@@ -15,6 +15,7 @@ config/icon="res://assets/textures/cards/card_ember_dragon.png"
 
 DataRegistry="*res://autoload/data_registry.gd"
 GameState="*res://autoload/game_state.gd"
+AudioSynth="*res://autoload/audio_synth.gd"
 
 [display]
 

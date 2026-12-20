@@ -99,4 +99,45 @@ local s_res = CraftSession.build_craft_result({ 0.92, 0.92, 0.92, 0.70, 0.92, 0.
 assert(s_res.quality_score <= 0.92, "Slider mode must cap at 0.92")
 print("[PASS] CraftSession dual-mode parity exact (Rhythm EX >= 1.02, Slider <= 0.92)")
 
-print("=== ALL LUA 5.4 PHASE 1 + PHASE 2 TESTS PASSED ===")
+-- 7. Phase 3 & Phase 4 parity tests + scripts.main boot
+local MarketEngine = require("scripts.core.market_engine")
+local AuctionEngine = require("scripts.core.auction_engine")
+local GachaDisplay = require("scripts.core.gacha_display")
+local MuseumFestival = require("scripts.core.museum_festival")
+local MainApp = require("scripts.main")
+
+assert(#db.story_events == 6, "Expected 6 story events in Lua DataLoader")
+local mk = MarketEngine.roll_weekly_events(db.market_ticker_events, 2)
+assert(#mk == 2 and mk[1].event_id ~= mk[2].event_id, "Weekly market events must be distinct")
+
+local lot = AuctionEngine.create_lot("LOT-T", "Test Grail", "ACG-027", "9.5", 10000, "grail", false)
+local res_lot = AuctionEngine.auto_resolve_to_hammer(lot, 500000)
+assert(res_lot.state == "SOLD" and res_lot.is_player_high == true, "Proxy auction win failed")
+
+local legacy = {}
+for _, b in ipairs(db.blueprints) do
+    if b.tier == "legacy_gacha" then legacy[#legacy + 1] = b end
+end
+local pity_hit = GachaDisplay.roll_blueprint(legacy, { "SLAB-001" }, 119)
+assert(pity_hit.tier == "legacy_gacha" and pity_hit.is_pity == true and pity_hit.new_pity == 0, "120-pull pity failed")
+
+local inv = {
+    { uid = "U1", card_id = "AC96-001", grade_key = "9.0" },
+    { uid = "U2", card_id = "AC96-002", grade_key = "BL-10" },
+    { uid = "U3", card_id = "AC99-009", grade_key = "9.5" },
+}
+local wb = GachaDisplay.compute_display_wall_bonuses({ "U1", "U2", "U3" }, inv, db.cards_by_id)
+assert(wb.synergy_active == true and wb.synergy_faction == "ember" and wb.tip_bonus_pct == 42, "Display wall synergy mismatch")
+
+local app_batch = GachaDisplay.run_apprentice_daily_batch(3, 1, 160000)
+assert(app_batch.orders_done == 2 and app_batch.gold_earned == 22400, "Apprentice batch mismatch")
+
+local fest1 = MuseumFestival.get_active_festival(5)
+assert(fest1.id == "spring_genesis", "Day 5 festival mismatch")
+local m_inc = MuseumFestival.calculate_exhibition_income({ "U2" }, inv, db.cards_by_id, fest1, 5)
+assert(m_inc.daily_ticket_income > 0, "Museum ticket income must be > 0")
+
+local booted = MainApp.init("data")
+assert(booted.state.day == 1 and #booted.state.active_market_events == 2, "MainApp.init failed")
+print("[PASS] Phase 3 & 4 parity + scripts.main boot exact (Market/Auction/Gacha/Wall/Apprentice/Museum)")
+print("=== ALL LUA 5.4 PHASE 1-4 TESTS PASSED ===")

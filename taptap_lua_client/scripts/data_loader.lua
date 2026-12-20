@@ -22,6 +22,7 @@ function DataLoader.load_all(data_dir)
     local defects_doc = json.decode(read_file(data_dir .. "/defects_catalog.json"))
     local slabs_doc = json.decode(read_file(data_dir .. "/slab_blueprints.json"))
     local econ_doc = json.decode(read_file(data_dir .. "/economy_tables.json"))
+    local dlg_doc = json.decode(read_file(data_dir .. "/dialogues_day1_3.json"))
 
     self.factions = cards_doc.factions
     self.rarities = cards_doc.rarities
@@ -50,6 +51,8 @@ function DataLoader.load_all(data_dir)
     self.sealed_packs = econ_doc.sealed_packs
     self.workshop_upgrades = econ_doc.workshop_upgrades
     self.market_ticker_events = econ_doc.market_ticker_events
+    self.npcs = dlg_doc.npcs
+    self.story_events = dlg_doc.events
     return self
 end
 

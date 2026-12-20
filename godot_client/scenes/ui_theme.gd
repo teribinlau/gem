@@ -121,10 +121,14 @@ static func build_nav_bar(parent: Node, active_tab: String, owner_node: Node) ->
 	bar.add_child(h)
 
 	var tabs := [
-		["shop", "店铺 · 翻牌接客", "res://scenes/main_hub.tscn"],
-		["craft", "工坊 · 修复封砖", "res://scenes/craft_workshop.tscn"],
-		["vault", "仓库 · 筛选管理", "res://scenes/vault_view.tscn"],
-		["showcase", "展卡 · 3D 全息赏光", "res://scenes/showcase_demo.tscn"],
+		["shop", "店铺", "res://scenes/main_hub.tscn"],
+		["craft", "工坊", "res://scenes/craft_workshop.tscn"],
+		["vault", "仓库", "res://scenes/vault_view.tscn"],
+		["auction", "拍卖厅", "res://scenes/auction_hall.tscn"],
+		["gacha", "引航抽卡", "res://scenes/stardust_gacha.tscn"],
+		["codex", "图鉴展墙", "res://scenes/collection_wall.tscn"],
+		["museum", "博物馆·成就", "res://scenes/museum_hall.tscn"],
+		["showcase", "3D展卡", "res://scenes/showcase_demo.tscn"],
 	]
 	for t in tabs:
 		var is_active := String(t[0]) == active_tab
@@ -133,12 +137,13 @@ static func build_nav_bar(parent: Node, active_tab: String, owner_node: Node) ->
 			COL_TEAL if is_active else COL_PANEL_BLUE,
 			COL_TEXT_LIGHT,
 			COL_GOLD if is_active else COL_BORDER_DARK,
-			8
+			7
 		)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var scene_path := String(t[2])
 		btn.pressed.connect(func():
 			if not is_active:
+				AudioSynth.play_click()
 				owner_node.get_tree().change_scene_to_file(scene_path)
 		)
 		h.add_child(btn)

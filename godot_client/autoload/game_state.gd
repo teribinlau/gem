@@ -1,11 +1,12 @@
 extends Node
-## Persistent Session State & Save/Load Autoload (Godot 4.3).
+## Persistent Session State & Save/Load Autoload (Godot 4.3, Phase 1-4 Complete).
 ## Holds shop progression, inventory cards, POP registry, tools, upgrades,
-## daily visitor deck, and cross-scene navigation payloads.
+## weekly market ticker, stardust gacha pity, display wall, NPC story affinity,
+## museum exhibition & seasonal festivals, achievements, and save/load v2.
 
 signal state_changed
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SAVE_PATH := "user://save_slot_1.json"
 
 var day: int = 1
@@ -29,10 +30,22 @@ var discovered_cards: Dictionary = {} # card_id -> true
 var discovered_fakes: Dictionary = {} # defect_id -> true
 var daily_visitors: Array[Dictionary] = []
 
+# Phase 3 & Phase 4 state
+var active_market_events: Array[Dictionary] = []
+var stardust_pity_count: int = 0
+var display_wall_uids: Array[String] = []
+var museum_exhibit_uids: Array[String] = []
+var npc_affinity: Dictionary = {}
+var completed_story_events: Dictionary = {} # event_id -> true
+var claimed_achievements: Dictionary = {} # ach_id -> true
+var last_daily_summary: String = ""
+var no_ad_pass_active: bool = false # Optional cosmetic/ad-free monthly pass placeholder
+
 # Cross-scene navigation payloads
 var active_visitor_id: String = ""
 var active_card_uid: String = ""
 var active_pack_cfg: Dictionary = {}
+var active_story_event_id: String = ""
 var last_grading_report: Dictionary = {}
 
 var _next_uid: int = 1
@@ -52,7 +65,7 @@ func new_game() -> void:
 	shop_tier = 1
 	gold = 4500
 	reputation = 0
-	stardust_tickets = 3
+	stardust_tickets = 4
 	craft_points = 1
 	control_mode = "rhythm"
 	audio_offset_ms = 0
@@ -64,10 +77,19 @@ func new_game() -> void:
 	pop_registry.clear()
 	discovered_cards.clear()
 	discovered_fakes.clear()
+	active_market_events.clear()
+	stardust_pity_count = 0
+	display_wall_uids.clear()
+	museum_exhibit_uids.clear()
+	npc_affinity.clear()
+	completed_story_events.clear()
+	claimed_achievements.clear()
+	last_daily_summary = ""
 	_next_uid = 1
 
-	# Starter card in Vault so player can immediately test Craft Workshop or fulfill Day 1 order!
+	# Starter card in Vault so player can immediately test Craft Workshop or fulfill Day 1 order
 	add_card_instance("AC96-005", ["surface_grime"], "初始收藏")
+	_roll_market_events()
 	_roll_daily_visitors()
 	state_changed.emit()
 
@@ -79,12 +101,39 @@ func weekday_label() -> String:
 
 func weekday_event_hint() -> String:
 	match weekday:
-		1: return "行情更新 · 进货日"
-		2: return "小镇交换市集"
-		4: return "周四绝版公盘（Phase 3）"
-		5: return "卡店主题夜（Phase 3）"
-		6: return "周六金色大厅拍卖（Phase 3）"
-		_: return "日常营业"
+		1: return "周一 · 行情更新与进货日"
+		2: return "周二 · 小镇交换市集"
+		4: return "周四 · 绝版整箱公盘（拍卖厅）"
+		5: return "周五 · 装裱展墙主题夜"
+		6: return "周六 · 金色大厅传奇拍卖会"
+		_: return "日常营业 · 可随时进拍卖厅演练"
+
+
+func get_active_festival() -> Dictionary:
+	return MuseumFestival.get_active_festival(day)
+
+
+func get_next_unseen_story_event() -> Dictionary:
+	for ev in DataRegistry.story_events:
+		var eid := String(ev.get("event_id", ""))
+		if int(ev.get("day", 1)) <= day and not completed_story_events.has(eid):
+			return ev
+	return {}
+
+
+func apply_story_choice(ev: Dictionary, choice: Dictionary) -> void:
+	var eid := String(ev.get("event_id", ""))
+	var npc_id := String(ev.get("npc_id", ""))
+	completed_story_events[eid] = true
+	if npc_id != "":
+		npc_affinity[npc_id] = int(npc_affinity.get(npc_id, 0)) + int(choice.get("affinity", 0))
+	reputation += int(choice.get("rep", 0))
+	gold = maxi(gold + int(choice.get("gold_delta", 0)), 0)
+	stardust_tickets += int(choice.get("stardust", 0))
+	var bp_id := String(choice.get("unlock_blueprint", ""))
+	if bp_id != "" and bp_id not in unlocked_blueprints:
+		unlocked_blueprints.append(bp_id)
+	state_changed.emit()
 
 
 func add_card_instance(card_id: String, defects: Array, origin: String = "收卡") -> Dictionary:
@@ -137,6 +186,8 @@ func update_card_instance(updated: Dictionary) -> void:
 
 
 func remove_card_instance(uid: String) -> bool:
+	display_wall_uids.erase(uid)
+	museum_exhibit_uids.erase(uid)
 	for i in range(inventory_cards.size()):
 		if String(inventory_cards[i].get("uid", "")) == uid:
 			inventory_cards.remove_at(i)
@@ -159,7 +210,16 @@ func get_card_valuation(inst: Dictionary) -> int:
 	var bp := DataRegistry.get_blueprint(String(inst.get("blueprint_id", "SLAB-001")))
 	var g_key := String(inst.get("grade_key", "7.0"))
 	var pop_c := int(inst.get("pop_count", 99))
-	var res := Valuation.calculate_value(card, DataRegistry.rarities, DataRegistry.grade_multipliers, DataRegistry.pop_multipliers, g_key, bp, pop_c)
+	var res := Valuation.calculate_value(
+		card,
+		DataRegistry.rarities,
+		DataRegistry.grade_multipliers,
+		DataRegistry.pop_multipliers,
+		g_key,
+		bp,
+		pop_c,
+		active_market_events
+	)
 	return int(res["final_value"])
 
 
@@ -231,6 +291,69 @@ func get_furniture_bonuses() -> Dictionary:
 	}
 
 
+func get_display_wall_bonuses() -> Dictionary:
+	return GachaDisplay.compute_display_wall_bonuses(display_wall_uids, inventory_cards, DataRegistry.cards_by_id)
+
+
+func toggle_display_wall_card(uid: String) -> bool:
+	if uid in display_wall_uids:
+		display_wall_uids.erase(uid)
+		state_changed.emit()
+		return false
+	var tdata := DataRegistry.get_shop_tier(shop_tier)
+	var limit := int(tdata.get("display_wall_slots", 3))
+	if display_wall_uids.size() >= limit:
+		return false
+	display_wall_uids.append(uid)
+	state_changed.emit()
+	return true
+
+
+func toggle_museum_exhibit(uid: String) -> bool:
+	if uid in museum_exhibit_uids:
+		museum_exhibit_uids.erase(uid)
+		state_changed.emit()
+		return false
+	if museum_exhibit_uids.size() >= 6:
+		return false
+	museum_exhibit_uids.append(uid)
+	state_changed.emit()
+	return true
+
+
+func get_achievement_stats() -> Dictionary:
+	var bl10_c := 0
+	for inst in inventory_cards:
+		if String(inst.get("grade_key", "")) == "BL-10":
+			bl10_c += 1
+	for k in pop_registry.keys():
+		if String(k).ends_with("|BL-10"):
+			bl10_c = maxi(bl10_c, int(pop_registry[k]))
+	return {
+		"fakes_count": discovered_fakes.size(),
+		"codex_count": discovered_cards.size(),
+		"bl10_count": bl10_c,
+		"gold": gold,
+		"shop_tier": shop_tier,
+	}
+
+
+func claim_achievement(ach_id: String) -> bool:
+	if claimed_achievements.has(ach_id):
+		return false
+	var stats := get_achievement_stats()
+	for ach in MuseumFestival.ACHIEVEMENTS:
+		if String(ach["id"]) == ach_id:
+			if MuseumFestival.check_achievement_progress(ach, stats):
+				claimed_achievements[ach_id] = true
+				stardust_tickets += int(ach["stardust"])
+				craft_points += int(ach["craft_pts"])
+				state_changed.emit()
+				return true
+			return false
+	return false
+
+
 func try_upgrade_shop_tier() -> bool:
 	var next_t := DataRegistry.get_shop_tier(shop_tier + 1)
 	if next_t.is_empty():
@@ -252,21 +375,57 @@ func complete_order(visitor: Dictionary, card_uid: String) -> bool:
 		return false
 	if not remove_card_instance(card_uid):
 		return false
-	gold += int(visitor.get("reward_gold", 0))
+	var wall_b := get_display_wall_bonuses()
+	var tip_mult := 1.0 + float(wall_b["tip_bonus_pct"]) / 100.0
+	var payout := roundi(float(visitor.get("reward_gold", 0)) * tip_mult)
+	gold += payout
 	reputation += int(visitor.get("rep_reward", 20))
 	var upd := visitor.duplicate(true)
 	upd["completed"] = true
-	upd["outcome"] = "已交付 +%s" % Valuation.format_gold(int(visitor.get("reward_gold", 0)))
+	upd["outcome"] = "已交付 +%s" % Valuation.format_gold(payout)
 	update_visitor(upd)
 	return true
 
 
 func advance_day() -> void:
+	var notes: PackedStringArray = []
+	var tdata := DataRegistry.get_shop_tier(shop_tier)
+
+	# 1. Apprentice daily automation (Tier 3+)
+	var app_res := GachaDisplay.run_apprentice_daily_batch(
+		shop_tier,
+		int(tdata.get("apprentice_slots", 0)),
+		int(tdata.get("expected_daily_net_profit", 2400))
+	)
+	if int(app_res["gold_earned"]) > 0:
+		gold += int(app_res["gold_earned"])
+		reputation += int(app_res["rep_earned"])
+		notes.append("学徒代做 %d 单 +%s" % [int(app_res["orders_done"]), Valuation.format_gold(int(app_res["gold_earned"]))])
+
+	# 2. Museum exhibition ticket income
+	if not museum_exhibit_uids.is_empty():
+		var m_res := MuseumFestival.calculate_exhibition_income(
+			museum_exhibit_uids, inventory_cards, DataRegistry.cards_by_id, get_active_festival(), shop_tier
+		)
+		gold += int(m_res["daily_ticket_income"])
+		notes.append("博物馆门票 +%s" % Valuation.format_gold(int(m_res["daily_ticket_income"])))
+
 	day += 1
-	weekday = ((weekday) % 7) + 1
+	weekday = (weekday % 7) + 1
+	if weekday == 1:
+		_roll_market_events()
+		notes.append("周一卡价行情已刷新！")
 	_roll_daily_visitors()
+	last_daily_summary = "  |  ".join(notes) if not notes.is_empty() else "新的一天已自动存档。"
 	save_to_disk()
 	state_changed.emit()
+
+
+func _roll_market_events() -> void:
+	var picked := MarketEngine.roll_weekly_events(DataRegistry.market_ticker_events, 2, _rng)
+	active_market_events.clear()
+	for ev in picked:
+		active_market_events.append(ev)
 
 
 func _roll_daily_visitors() -> void:
@@ -338,6 +497,14 @@ func save_to_disk(path: String = SAVE_PATH) -> bool:
 		"pop_registry": pop_registry,
 		"discovered_cards": discovered_cards,
 		"discovered_fakes": discovered_fakes,
+		"active_market_events": active_market_events,
+		"stardust_pity_count": stardust_pity_count,
+		"display_wall_uids": display_wall_uids,
+		"museum_exhibit_uids": museum_exhibit_uids,
+		"npc_affinity": npc_affinity,
+		"completed_story_events": completed_story_events,
+		"claimed_achievements": claimed_achievements,
+		"no_ad_pass_active": no_ad_pass_active,
 		"next_uid": _next_uid,
 	}
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -361,7 +528,7 @@ func load_from_disk(path: String = SAVE_PATH) -> bool:
 	shop_tier = int(p.get("shop_tier", 1))
 	gold = int(p.get("gold", 4500))
 	reputation = int(p.get("reputation", 0))
-	stardust_tickets = int(p.get("stardust_tickets", 3))
+	stardust_tickets = int(p.get("stardust_tickets", 4))
 	craft_points = int(p.get("craft_points", 1))
 	control_mode = String(p.get("control_mode", "rhythm"))
 	audio_offset_ms = int(p.get("audio_offset_ms", 0))
@@ -375,6 +542,18 @@ func load_from_disk(path: String = SAVE_PATH) -> bool:
 	pop_registry = p.get("pop_registry", {})
 	discovered_cards = p.get("discovered_cards", {})
 	discovered_fakes = p.get("discovered_fakes", {})
+	active_market_events.clear()
+	for entry in p.get("active_market_events", []):
+		active_market_events.append(entry)
+	if active_market_events.is_empty():
+		_roll_market_events()
+	stardust_pity_count = int(p.get("stardust_pity_count", 0))
+	display_wall_uids.assign(p.get("display_wall_uids", []))
+	museum_exhibit_uids.assign(p.get("museum_exhibit_uids", []))
+	npc_affinity = p.get("npc_affinity", {})
+	completed_story_events = p.get("completed_story_events", {})
+	claimed_achievements = p.get("claimed_achievements", {})
+	no_ad_pass_active = bool(p.get("no_ad_pass_active", false))
 	_next_uid = int(p.get("next_uid", 1))
 	_roll_daily_visitors()
 	state_changed.emit()

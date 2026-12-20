@@ -22,6 +22,8 @@ var shop_tiers: Array[Dictionary] = []
 var sealed_packs: Array[Dictionary] = []
 var workshop_upgrades: Array[Dictionary] = []
 var market_ticker_events: Array[Dictionary] = []
+var npcs: Dictionary = {}
+var story_events: Array[Dictionary] = []
 
 var is_loaded: bool = false
 
@@ -35,8 +37,9 @@ func load_all() -> bool:
 	var defects_doc := _read_json(DATA_DIR + "defects_catalog.json")
 	var slabs_doc := _read_json(DATA_DIR + "slab_blueprints.json")
 	var econ_doc := _read_json(DATA_DIR + "economy_tables.json")
+	var dlg_doc := _read_json(DATA_DIR + "dialogues_day1_3.json")
 
-	if cards_doc.is_empty() or defects_doc.is_empty() or slabs_doc.is_empty() or econ_doc.is_empty():
+	if cards_doc.is_empty() or defects_doc.is_empty() or slabs_doc.is_empty() or econ_doc.is_empty() or dlg_doc.is_empty():
 		push_error("DataRegistry: Failed to load one or more core JSON files from %s" % DATA_DIR)
 		is_loaded = false
 		return false
@@ -79,6 +82,11 @@ func load_all() -> bool:
 	market_ticker_events.clear()
 	for entry in econ_doc.get("market_ticker_events", []):
 		market_ticker_events.append(entry)
+
+	npcs = dlg_doc.get("npcs", {})
+	story_events.clear()
+	for entry in dlg_doc.get("events", []):
+		story_events.append(entry)
 
 	is_loaded = true
 	return true

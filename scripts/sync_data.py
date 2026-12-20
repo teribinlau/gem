@@ -21,6 +21,7 @@ FILES = [
     "defects_catalog.json",
     "slab_blueprints.json",
     "economy_tables.json",
+    "dialogues_day1_3.json",
 ]
 
 

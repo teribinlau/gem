@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0.0",
+  "notes": "首章 Day 1-3 新手引导与核心 NPC 剧情事件（反 AI 味规范审校版，所有 ui_tip <= 25 字），兼容 Godot 4 与 TapTap制造 Lua 5.4。",
+  "npcs": {
+    "xiaoli": { "name_cn": "小栗", "role": "镇上小学生", "accent_hex": "#E07A5F", "gift_card_id": "AC96-001" },
+    "linwei": { "name_cn": "林薇", "role": "二手卡贩子", "accent_hex": "#81B29A", "gift_card_id": "AC96-004" },
+    "zhouming": { "name_cn": "周明", "role": "38岁程序员", "accent_hex": "#6D83A3", "gift_card_id": "AC96-002" },
+    "laowu": { "name_cn": "老吴", "role": "古董包行商", "accent_hex": "#C89B3C", "gift_card_id": "AC96-002" },
+    "chen": { "name_cn": "陈老爷子", "role": "退休初代原画师", "accent_hex": "#7D9A6B", "gift_card_id": "ACG-029" },
+    "akai": { "name_cn": "阿凯", "role": "地区牌手", "accent_hex": "#E05A47", "gift_card_id": "AC96-005" },
+    "subai": { "name_cn": "苏白", "role": "拍卖行鉴赏家", "accent_hex": "#4E68A8", "gift_card_id": "ACG-027" }
+  },
+  "events": [
+    {
+      "event_id": "day1_intro",
+      "day": 1,
+      "npc_id": "xiaoli",
+      "title": "卷帘门拉起的第一单",
+      "ui_tip": "点击今日客牌，先用侧光清灰再封装评级。",
+      "lines": [
+        { "speaker": "旁白", "text": "潮汐镇南街 14 号。盘下这间老杂货铺花了全部积蓄，手里还剩 4,500 金币。" },
+        { "speaker": "小栗", "text": "老板，这儿是不是能修卡片？" },
+        { "speaker": "小栗", "text": "我翻出我爸抽屉里的《小火炭》，糊了一层灰。我哥住院呢，我想弄干净了送他。" },
+        { "speaker": "小栗", "text": "我只有……三十八块五。够不够？" }
+      ],
+      "choices": [
+        { "label": "三十块就行，剩下买橘子带给你哥", "affinity": 15, "rep": 10, "gold_delta": 30 },
+        { "label": "开业第一单，免费替你修好封装", "affinity": 25, "rep": 18, "gold_delta": 0 }
+      ]
+    },
+    {
+      "event_id": "day1_linwei",
+      "day": 1,
+      "npc_id": "linwei",
+      "title": "蓝笔补边的试探",
+      "ui_tip": "用365nm紫外灯扫卡边，发黑处就是补色。",
+      "lines": [
+        { "speaker": "林薇", "text": "新老板？听说你收老卡。" },
+        { "speaker": "林薇", "text": "1996 初版《深渊海皇》，四边干净得跟刚拆包一样，一口价 2,200。" },
+        { "speaker": "旁白", "text": "她说话时把左手指尖轻轻搭在卡边。打开工具箱买盏紫外灯，照一下就见分晓。" }
+      ],
+      "choices": [
+        { "label": "记下线索，去柜台会会她", "affinity": 10, "rep": 5, "gold_delta": 0 }
+      ]
+    },
+    {
+      "event_id": "day2_zhouming",
+      "day": 2,
+      "npc_id": "zhouming",
+      "title": "铅笔字「明」的烈焰龙",
+      "ui_tip": "留意旧货箱与退坑老卡册，藏着支线旧物。",
+      "lines": [
+        { "speaker": "周明", "text": "老板，打扰一下。我不是来卖卡的，想留个寻卡委托。" },
+        { "speaker": "周明", "text": "1996 年那版《熔核烈焰龙》。折过、浸过水都没关系——只要背面左下角有用 2B 铅笔写的「明」字。" },
+        { "speaker": "周明", "text": "高三模拟考砸了，我妈把床底下两鞋盒卡论斤卖给了收废品的。我就怕跟同学搞混，写了名。" }
+      ],
+      "choices": [
+        { "label": "我替你留意着，找到第一时间留给你", "affinity": 20, "rep": 10, "gold_delta": 0 },
+        { "label": "实在找不到，也能先帮留张干净初版", "affinity": 12, "rep": 5, "gold_delta": 0 }
+      ]
+    },
+    {
+      "event_id": "day2_laowu",
+      "day": 2,
+      "npc_id": "laowu",
+      "title": "重包与热风枪",
+      "ui_tip": "先照紫光灯查封口胶痕，再上0.01g秤挑重包。",
+      "lines": [
+        { "speaker": "老吴", "text": "正经仓库压箱底翻出来的 1996 初版原封包！三包都没动过封口，任挑！" },
+        { "speaker": "旁白", "text": "行家都懂两步规矩：紫外灯照锯齿封口防重封，精密秤挑偏重 0.35 克以上的重包。" }
+      ],
+      "choices": [
+        { "label": "明白，这就去挑包", "affinity": 10, "rep": 5, "gold_delta": 0 }
+      ]
+    },
+    {
+      "event_id": "day3_chen",
+      "day": 3,
+      "npc_id": "chen",
+      "title": "1995 年的校色样卡",
+      "ui_tip": "提升好感可解锁《古卷水墨签绘砖》蓝图。",
+      "lines": [
+        { "speaker": "陈老爷子", "text": "小伙子，你这儿的防静电砖，能装下比普通卡宽两毫米的纸片吗？" },
+        { "speaker": "陈老爷子", "text": "95 年秋天印厂试机，我蹲机器边盯着打出来的第一版色标。放家里三十年，海风潮，有点卷了。" },
+        { "speaker": "陈老爷子", "text": "等你哪天把二楼腾出来办画展，我把抽屉里那几张手稿也借你挂两天。" }
+      ],
+      "choices": [
+        { "label": "二楼展厅给您留着，一定好好办", "affinity": 25, "rep": 15, "gold_delta": 0, "unlock_blueprint": "SLAB-011" },
+        { "label": "先帮您免费压平除潮", "affinity": 20, "rep": 12, "gold_delta": 0 }
+      ]
+    },
+    {
+      "event_id": "day3_subai",
+      "day": 3,
+      "npc_id": "subai",
+      "title": "金色大厅的邀请函",
+      "ui_tip": "拍卖厅右上角可切 1x/2x/4x 倍速或跳落槌。",
+      "lines": [
+        { "speaker": "苏白", "text": "侧光干净，热压没伤到 96 年的原厂纸纹。手艺不错。" },
+        { "speaker": "苏白", "text": "周六晚场的金色大厅，我替你留了一个送拍席和一个买家牌。" },
+        { "speaker": "苏白", "text": "顺便一提——本周压轴拍品，是一张 1996 年漏印品红通道的错色龙卡。" }
+      ],
+      "choices": [
+        { "label": "收下烫金邀请函，周六见", "affinity": 15, "rep": 20, "gold_delta": 0, "stardust": 1 }
+      ]
+    }
+  ]
+}

@@ -38,6 +38,18 @@ func _build_ui() -> void:
 
 	hud_refs = UITheme.build_top_hud(root)
 
+	# Weekly Market Ticker Strip
+	var ticker_bar := PanelContainer.new()
+	ticker_bar.add_theme_stylebox_override("panel", UITheme.make_box(Color("#2B2444"), UITheme.COL_GOLD, 2, 6))
+	root.add_child(ticker_bar)
+	var ticker_lbl := UITheme.make_label(
+		"本周行情：" + MarketEngine.summarize_events(GameState.active_market_events),
+		Color("#FFE699"),
+		12
+	)
+	ticker_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ticker_bar.add_child(ticker_lbl)
+
 	# Middle split: Visitors Flip Cards (Left) + Tools/Upgrades/Settings (Right)
 	var mid := HBoxContainer.new()
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -55,11 +67,21 @@ func _build_ui() -> void:
 	left_panel.add_child(lv)
 
 	var header_row := HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 8)
 	lv.add_child(header_row)
-	header_row.add_child(UITheme.make_label("今日门前客牌（翻牌接客 / 鉴宝 / 撕包 / 接单）", UITheme.COL_GOLD, 16))
+	header_row.add_child(UITheme.make_label("今日门前客牌", UITheme.COL_GOLD, 16))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(sp)
+	var next_ev := GameState.get_next_unseen_story_event()
+	if not next_ev.is_empty():
+		var btn_story := UITheme.make_button("剧情：%s" % String(next_ev["title"]), Color("#C45A47"), Color("#FFFFFF"), UITheme.COL_GOLD, 7)
+		btn_story.pressed.connect(func():
+			GameState.active_story_event_id = String(next_ev["event_id"])
+			AudioSynth.play_click()
+			get_tree().change_scene_to_file("res://scenes/dialogue_overlay.tscn")
+		)
+		header_row.add_child(btn_story)
 	var btn_next_day := UITheme.make_button("打烊 · 进入明天 →", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 8)
 	btn_next_day.pressed.connect(_on_next_day)
 	header_row.add_child(btn_next_day)
@@ -333,5 +355,6 @@ func _on_upgrade_tier() -> void:
 
 func _on_next_day() -> void:
 	GameState.advance_day()
-	lbl_toast.text = "新的一天（第 %d 天 · %s），已自动存档并刷新门前客牌。" % [GameState.day, GameState.weekday_label()]
+	AudioSynth.play_click()
+	lbl_toast.text = "第 %d 天 · %s | %s" % [GameState.day, GameState.weekday_label(), GameState.last_daily_summary]
 	_refresh_all()
