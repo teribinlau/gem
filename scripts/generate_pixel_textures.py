@@ -325,11 +325,48 @@ def generate_cards() -> None:
     mask.save(os.path.join(OUT_DIR, "cards", "card_holo_mask.png"))
 
 
+def generate_packs() -> None:
+    os.makedirs(os.path.join(OUT_DIR, "packs"), exist_ok=True)
+    specs = [
+        ("pack_gen96.png", (42, 68, 128), (228, 178, 62), (192, 52, 38), "1996"),
+        ("pack_wyr99.png", (52, 32, 92), (168, 126, 255), (255, 134, 52), "1999"),
+    ]
+    for fname, body_col, foil_col, crest_col, _year in specs:
+        w, h = 80, 124
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        # Main crimped foil wrapper body
+        d.rectangle([4, 6, w - 5, h - 7], fill=body_col, outline=(20, 22, 34))
+        # Top and bottom serrated heat-seal crimps
+        for x in range(4, w - 4, 4):
+            d.rectangle([x, 2, x + 2, 11], fill=(196, 206, 222), outline=(28, 32, 46))
+            d.rectangle([x, h - 12, x + 2, h - 3], fill=(196, 206, 222), outline=(28, 32, 46))
+        # Vertical crimp ribs
+        for x in range(8, w - 8, 6):
+            d.line([(x, 6), (x, 12)], fill=(118, 132, 152))
+            d.line([(x, h - 13), (x, h - 7)], fill=(118, 132, 152))
+        # Inner foil gold border
+        d.rectangle([9, 16, w - 10, h - 17], outline=foil_col, width=2)
+        # Center crest emblem & pixel dragon diamond
+        d.ellipse([20, 36, 60, 76], fill=crest_col, outline=foil_col, width=2)
+        d.polygon([(40, 42), (52, 56), (40, 70), (28, 56)], fill=(255, 228, 108), outline=(36, 20, 16))
+        d.polygon([(40, 47), (46, 56), (40, 65), (34, 56)], fill=(255, 252, 232))
+        # Foil sheen diagonal streak
+        d.line([(12, 86), (68, 28)], fill=(255, 255, 255, 160), width=3)
+        d.line([(12, 92), (68, 34)], fill=(224, 240, 255, 110), width=1)
+        # Tear line perforation indicator
+        for x in range(6, w - 6, 5):
+            d.point((x, 14), fill=(255, 236, 120))
+            d.point((x + 1, 14), fill=(255, 236, 120))
+        img.save(os.path.join(OUT_DIR, "packs", fname))
+
+
 def main() -> None:
     ensure_dirs()
     generate_palettes()
     generate_patterns()
     generate_cards()
+    generate_packs()
     print(f"Generated pixel textures into {os.path.relpath(OUT_DIR, ROOT)}")
 
 

@@ -48,11 +48,30 @@ func _ready() -> void:
 		DataRegistry.load_all()
 	_build_ui()
 	_populate_options()
-	# Default hero selection: AC96-002 Ember Dragon + Molten Gold Trim + BL-10 POP 1
-	opt_card.select(1)
-	opt_blueprint.select(1)
-	opt_grade.select(0)
-	chk_pop1.button_pressed = true
+	# Sync from active Vault/Reveal card when navigated from shop loop
+	var active_inst := GameState.get_card_instance(GameState.active_card_uid)
+	if not active_inst.is_empty():
+		var c_idx := 0
+		for i in range(DataRegistry.cards.size()):
+			if String(DataRegistry.cards[i]["card_id"]) == String(active_inst["card_id"]):
+				c_idx = i
+				break
+		var b_idx := 0
+		for i in range(DataRegistry.blueprints.size()):
+			if String(DataRegistry.blueprints[i]["blueprint_id"]) == String(active_inst.get("blueprint_id", "SLAB-001")):
+				b_idx = i
+				break
+		var g_idx := GRADE_PRESETS.find(String(active_inst.get("grade_key", "BL-10")))
+		opt_card.select(c_idx)
+		opt_blueprint.select(b_idx)
+		opt_grade.select(maxi(g_idx, 0))
+		chk_pop1.button_pressed = bool(active_inst.get("is_pop1", false))
+	else:
+		# Default hero selection: AC96-002 Ember Dragon + Molten Gold Trim + BL-10 POP 1
+		opt_card.select(1)
+		opt_blueprint.select(1)
+		opt_grade.select(0)
+		chk_pop1.button_pressed = true
 	_refresh_showcase()
 
 
@@ -286,6 +305,24 @@ func _build_ui() -> void:
 	btn_export.add_theme_stylebox_override("normal", _make_pixel_style(Color("#F2C14E"), Color("#3D2B08"), 2, 10))
 	btn_export.pressed.connect(_on_export_poster_png)
 	rv.add_child(btn_export)
+
+	var nav_row := HBoxContainer.new()
+	nav_row.add_theme_constant_override("separation", 8)
+	rv.add_child(nav_row)
+
+	var btn_back_hub := Button.new()
+	btn_back_hub.text = "← 返回店铺"
+	btn_back_hub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_back_hub.add_theme_stylebox_override("normal", _make_pixel_style(Color("#203D78"), Color("#0D1830"), 2, 8))
+	btn_back_hub.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main_hub.tscn"))
+	nav_row.add_child(btn_back_hub)
+
+	var btn_to_vault := Button.new()
+	btn_to_vault.text = "去仓库"
+	btn_to_vault.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_to_vault.add_theme_stylebox_override("normal", _make_pixel_style(Color("#249184"), Color("#0C3430"), 2, 8))
+	btn_to_vault.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/vault_view.tscn"))
+	nav_row.add_child(btn_to_vault)
 
 	# Live math detail box
 	var info_box := PanelContainer.new()

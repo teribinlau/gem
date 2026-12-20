@@ -64,4 +64,39 @@ local h_avg, l_avg = h_sum / h_n, l_sum / l_n
 assert(math.abs(h_avg - 21.02) < 0.05, "Heavy mean drift: " .. tostring(h_avg))
 assert(math.abs(l_avg - 20.65) < 0.05, "Light mean drift: " .. tostring(l_avg))
 print(string.format("[PASS] PackWeigher verified (2000 packs: light=%.2fg, heavy=%.2fg)", l_avg, h_avg))
-print("=== ALL LUA 5.4 PHASE 1 TESTS PASSED ===")
+
+-- 5. Phase 2: AppraisalEngine & Order Match parity
+local AppraisalEngine = require("scripts.core.appraisal_engine")
+local CraftSession = require("scripts.core.craft_session")
+
+local det_uv = AppraisalEngine.check_tool_detects("uv_365nm", "inked_edge", db.defects_by_id)
+assert(det_uv.detected == true, "UV 365nm must detect inked_edge")
+local det_loupe = AppraisalEngine.check_tool_detects("loupe_40x", "no_black_core", db.defects_by_id)
+assert(det_loupe.detected == false, "Loupe 40x should not detect no_black_core")
+
+local offer = {
+    current_price = 2200,
+    floor_price = 990,
+    patience = 5,
+    true_defects = { "inked_edge", "edge_whitening" },
+    spotted_defects = {},
+}
+local spot = AppraisalEngine.evaluate_spot(offer, "inked_edge", db.defects_by_id)
+assert(spot.ok == true and spot.new_price == 770 and spot.is_tampered == true, "Spot inked_edge discount mismatch")
+local wrong = AppraisalEngine.evaluate_spot(spot.offer, "reprint_spoof", db.defects_by_id)
+assert(wrong.ok == false and wrong.offer.patience == 4, "Wrong accusation patience drop mismatch")
+
+local order = { card_id = "AC96-005", min_grade = 8.5 }
+assert(AppraisalEngine.check_order_match(order, {}).status == "missing", "Empty vault must return missing")
+assert(AppraisalEngine.check_order_match(order, {{ uid = "C1", card_id = "AC96-005", is_slabbed = false, grade_key = "8.5" }}).status == "needs_repair", "Raw card must return needs_repair")
+assert(AppraisalEngine.check_order_match(order, {{ uid = "C1", card_id = "AC96-005", is_slabbed = true, grade_key = "9.0" }}).status == "ready", "Slabbed 9.0 must return ready")
+print("[PASS] AppraisalEngine parity exact (UV detect, 「识破！」 2200->770, order match badges)")
+
+-- 6. Phase 2: Dual-mode CraftSession parity
+local r_res = CraftSession.build_craft_result({ 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, 0, "rhythm")
+assert(r_res.rank_label == "EX" and r_res.quality_score >= 1.02, "EX rhythm craft result mismatch")
+local s_res = CraftSession.build_craft_result({ 0.92, 0.92, 0.92, 0.70, 0.92, 0.92 }, 0, "slider")
+assert(s_res.quality_score <= 0.92, "Slider mode must cap at 0.92")
+print("[PASS] CraftSession dual-mode parity exact (Rhythm EX >= 1.02, Slider <= 0.92)")
+
+print("=== ALL LUA 5.4 PHASE 1 + PHASE 2 TESTS PASSED ===")

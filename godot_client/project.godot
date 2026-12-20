@@ -7,13 +7,14 @@ config_version=5
 
 config/name="像素卡砖铺 (Pixel Slab Shop)"
 config/description="复古 TCG 鉴宝、老卡修复与 3D 实时像素全息评级砖展示原型"
-run/main_scene="res://scenes/showcase_demo.tscn"
+run/main_scene="res://scenes/main_hub.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://assets/textures/cards/card_ember_dragon.png"
 
 [autoload]
 
 DataRegistry="*res://autoload/data_registry.gd"
+GameState="*res://autoload/game_state.gd"
 
 [display]
 
