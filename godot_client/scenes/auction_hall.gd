@@ -18,6 +18,9 @@ var lbl_lot_state: Label
 var lbl_bid: Label
 var lbl_bidder: Label
 var lbl_log: Label
+var lot_preview_rect: TextureRect
+var hammer_bar: ProgressBar
+var settle_msgs: Dictionary = {}
 var spn_max_bid: SpinBox
 var btn_bid: Button
 var btn_skip: Button
@@ -36,15 +39,11 @@ func _ready() -> void:
 
 func _generate_daily_lots() -> void:
 	lots.clear()
-	# Lot 1: Featured Vintage / Era 1-3 card
-	var featured := DataRegistry.get_card("AC96-002")
 	var start1 := maxi(roundi(float(GameState.get_card_valuation({ "card_id": "AC96-002", "grade_key": "9.0", "blueprint_id": "SLAB-002", "pop_count": 10 })) * 0.65), 2500)
 	lots.append(AuctionEngine.create_lot("LOT-1", "经典 1996 初版《熔核烈焰龙》G9.0", "AC96-002", "9.0", start1, "vintage_slab", rng, false))
 
-	# Lot 2: Thursday Sealed Case or Relic
 	lots.append(AuctionEngine.create_lot("LOT-2", "130pt 锻铜厚卡《熔岩铁砧守卫》G9.0", "AC03-015", "9.0", 48000, "sealed_case", rng, false))
 
-	# Lot 3: Saturday Grail Highlight (World-class misprint / 1-of-1!)
 	var grail_id := "ACG-027" if GameState.shop_tier < 5 else "ACG-028"
 	var grail_c := DataRegistry.get_card(grail_id)
 	lots.append(AuctionEngine.create_lot(
@@ -82,6 +81,15 @@ func _build_ui() -> void:
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 10)
 	root.add_child(top_row)
+	var subai_tex := CardArt.get_npc_portrait("subai")
+	if subai_tex != null:
+		var av := TextureRect.new()
+		av.texture = subai_tex
+		av.custom_minimum_size = Vector2(36, 36)
+		av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		av.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		top_row.add_child(av)
 	top_row.add_child(UITheme.make_label("金色大厅拍卖会 · 周四公盘 / 周六孤品夜", UITheme.COL_GOLD, 18))
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -110,7 +118,7 @@ func _build_ui() -> void:
 	mid.add_child(stage)
 
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 12)
+	sv.add_theme_constant_override("separation", 10)
 	stage.add_child(sv)
 
 	var lot_tabs := HBoxContainer.new()
@@ -126,17 +134,48 @@ func _build_ui() -> void:
 		)
 		lot_tabs.add_child(tb)
 
-	lbl_lot_title = UITheme.make_label("", UITheme.COL_CREAM, 20)
-	sv.add_child(lbl_lot_title)
+	var showcase_row := HBoxContainer.new()
+	showcase_row.add_theme_constant_override("separation", 18)
+	sv.add_child(showcase_row)
 
-	lbl_lot_state = UITheme.make_label("", Color("#8DF2C4"), 15)
-	sv.add_child(lbl_lot_state)
+	var ped_frame := PanelContainer.new()
+	ped_frame.custom_minimum_size = Vector2(140, 184)
+	ped_frame.add_theme_stylebox_override("panel", UITheme.make_box(Color("#1A1424"), UITheme.COL_GOLD, 3, 8))
+	showcase_row.add_child(ped_frame)
 
-	lbl_bid = UITheme.make_label("", UITheme.COL_GOLD, 32)
-	sv.add_child(lbl_bid)
+	lot_preview_rect = TextureRect.new()
+	lot_preview_rect.custom_minimum_size = Vector2(120, 160)
+	lot_preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lot_preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lot_preview_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ped_frame.add_child(lot_preview_rect)
 
-	lbl_bidder = UITheme.make_label("", UITheme.COL_TEXT_LIGHT, 15)
-	sv.add_child(lbl_bidder)
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.add_theme_constant_override("separation", 8)
+	showcase_row.add_child(info_vb)
+
+	lbl_lot_title = UITheme.make_label("", UITheme.COL_CREAM, 19)
+	lbl_lot_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(lbl_lot_title)
+
+	lbl_lot_state = UITheme.make_label("", Color("#8DF2C4"), 13)
+	lbl_lot_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_vb.add_child(lbl_lot_state)
+
+	lbl_bid = UITheme.make_label("", UITheme.COL_GOLD, 30)
+	info_vb.add_child(lbl_bid)
+
+	lbl_bidder = UITheme.make_label("", UITheme.COL_TEXT_LIGHT, 14)
+	info_vb.add_child(lbl_bidder)
+
+	hammer_bar = ProgressBar.new()
+	hammer_bar.min_value = 0.0
+	hammer_bar.max_value = 3.0
+	hammer_bar.value = 0.0
+	hammer_bar.show_percentage = false
+	hammer_bar.custom_minimum_size = Vector2(0, 12)
+	info_vb.add_child(hammer_bar)
 
 	lbl_log = UITheme.make_label("", Color("#FFE484"), 14)
 	lbl_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -197,9 +236,15 @@ func _refresh_speed_btns() -> void:
 
 func _populate_consign_list() -> void:
 	opt_consign.clear()
-	for inst in GameState.inventory_cards:
+	var pre_idx := 0
+	for i in range(GameState.inventory_cards.size()):
+		var inst := GameState.inventory_cards[i]
 		var c := DataRegistry.get_card(String(inst["card_id"]))
 		opt_consign.add_item("%s | %s (%s)" % [inst["uid"], String(c.get("name_cn", "")), String(inst["grade_key"])])
+		if String(inst["uid"]) == GameState.active_card_uid:
+			pre_idx = i
+	if opt_consign.item_count > 0:
+		opt_consign.select(pre_idx)
 
 
 func _process(delta: float) -> void:
@@ -212,8 +257,11 @@ func _process(delta: float) -> void:
 	tick_accum += delta * speed_mult
 	if tick_accum >= 1.1:
 		tick_accum = 0.0
+		var prev_bid := int(lot["current_bid"])
 		lot = AuctionEngine.advance_tick(lot)
 		lots[current_lot_idx] = lot
+		if int(lot["current_bid"]) > prev_bid:
+			AudioSynth.play_beat_tick(false)
 		if String(lot["state"]) == "SOLD":
 			_settle_lot(lot)
 		_refresh_lot_ui()
@@ -249,11 +297,13 @@ func _on_skip_to_hammer() -> void:
 
 func _settle_lot(lot: Dictionary) -> void:
 	AudioSynth.play_hammer_sold()
+	var lid := String(lot["lot_id"])
 	var price := int(lot["current_bid"])
+	var msg := ""
 	if bool(lot["is_player_consignment"]):
 		GameState.gold += price
 		GameState.reputation += 15
-		lbl_log.text = "🎉 送拍落槌！%s 以 %s 金币拍下你的藏品，已全额入账！" % [String(lot["highest_bidder"]), Valuation.format_gold(price)]
+		msg = "🎉 送拍落槌！%s 以 %s 金币拍下你的藏品，已全额入账！" % [String(lot["highest_bidder"]), Valuation.format_gold(price)]
 	elif bool(lot["is_player_high"]):
 		if GameState.gold >= price:
 			GameState.gold -= price
@@ -264,11 +314,14 @@ func _settle_lot(lot: Dictionary) -> void:
 			upd["grade_key"] = String(lot["grade_key"])
 			GameState.update_card_instance(upd)
 			GameState.reputation += 30
-			lbl_log.text = "🎉 拍得成功！以 %s 金币拿下《%s》，已存入仓库！" % [Valuation.format_gold(price), String(lot["title"])]
+			msg = "🎉 拍得成功！以 %s 金币拿下《%s》，已存入仓库！" % [Valuation.format_gold(price), String(lot["title"])]
 		else:
-			lbl_log.text = "余额不足未能交割。"
+			msg = "余额不足未能交割。"
 	else:
-		lbl_log.text = "拍品被【%s】以 %s 拍走。" % [String(lot["highest_bidder"]), Valuation.format_gold(price)]
+		msg = "拍品被【%s】以 %s 拍走。" % [String(lot["highest_bidder"]), Valuation.format_gold(price)]
+	settle_msgs[lid] = msg
+	lbl_log.text = msg
+	GameState.save_to_disk()
 	UITheme.refresh_top_hud(hud_refs)
 
 
@@ -294,6 +347,7 @@ func _on_consign_selected() -> void:
 	lots.append(new_lot)
 	current_lot_idx = lots.size() - 1
 	is_running = true
+	AudioSynth.play_click()
 	_populate_consign_list()
 	_refresh_lot_ui()
 
@@ -302,6 +356,10 @@ func _refresh_lot_ui() -> void:
 	if lots.is_empty():
 		return
 	var lot := lots[current_lot_idx]
+	var cid := String(lot.get("card_id", "AC96-002"))
+	var c_info := DataRegistry.get_card(cid)
+	if lot_preview_rect != null:
+		lot_preview_rect.texture = CardArt.get_texture(cid, String(c_info.get("faction", "ember")))
 	lbl_lot_title.text = String(lot["title"])
 	var intel_lv := int(GameState.skill_levels.get("auction_intel", 0))
 	var intel_str := ""
@@ -309,11 +367,20 @@ func _refresh_lot_ui() -> void:
 		var ceil_p := int(lot["ai_ceiling"])
 		var fuzz := maxi(roundi(float(ceil_p) * (0.25 - float(mini(intel_lv, 5)) * 0.04)), 100)
 		intel_str = "  |  [人脉情报] AI封顶约 %s~%s" % [Valuation.format_gold(maxi(ceil_p - fuzz, 100)), Valuation.format_gold(ceil_p + fuzz)]
-	lbl_lot_state.text = "状态：%s  |  加价阶梯：%s%s" % [String(lot["state"]), Valuation.format_gold(int(lot["bid_step"])), intel_str]
+	var st_s := String(lot["state"])
+	if hammer_bar != null:
+		match st_s:
+			"BIDDING": hammer_bar.value = 0.5
+			"GOING_ONCE": hammer_bar.value = 1.5
+			"GOING_TWICE": hammer_bar.value = 2.4
+			"SOLD": hammer_bar.value = 3.0
+			_: hammer_bar.value = 0.0
+	lbl_lot_state.text = "状态：%s  |  加价阶梯：%s%s" % [st_s, Valuation.format_gold(int(lot["bid_step"])), intel_str]
 	lbl_bid.text = "%s 金币" % Valuation.format_gold(int(lot["current_bid"]))
 	lbl_bidder.text = "当前最高出价：%s" % String(lot["highest_bidder"])
-	lbl_log.text = String(lot["last_log"])
-	var sold := String(lot["state"]) == "SOLD"
+	var lid := String(lot["lot_id"])
+	lbl_log.text = String(settle_msgs[lid]) if settle_msgs.has(lid) else String(lot["last_log"])
+	var sold := st_s == "SOLD"
 	btn_start.disabled = sold
 	btn_bid.disabled = sold or bool(lot["is_player_consignment"])
 	btn_skip.disabled = sold

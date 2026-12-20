@@ -110,6 +110,7 @@ func _do_pull(count: int) -> void:
 			GameState.gold += int(res["refund_gold"])
 			lines.append("%s (+%d 金币)" % [String(res["name_cn"]), int(res["refund_gold"])])
 	lbl_result.text = "\n".join(lines)
+	GameState.save_to_disk()
 	_refresh_ui()
 
 
@@ -118,15 +119,39 @@ func _refresh_ui() -> void:
 	for ch in pool_list.get_children():
 		ch.queue_free()
 	for b in _legacy_pool():
-		var owned: bool = String(b["blueprint_id"]) in GameState.unlocked_blueprints
+		var bid := String(b["blueprint_id"])
+		var owned: bool = bid in GameState.unlocked_blueprints
+		var locked_def := (GameState.locked_blueprint_id == bid)
 		var card_row := PanelContainer.new()
 		card_row.add_theme_stylebox_override("panel", UITheme.make_box(Color("#36316B") if not owned else Color("#234B45"), UITheme.COL_GOLD if owned else UITheme.COL_BORDER_DARK, 2, 8))
 		pool_list.add_child(card_row)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card_row.add_child(hb)
+
+		var sw := ColorRect.new()
+		var sp_preset: Dictionary = b.get("shader_preset", {})
+		sw.color = Color.from_string(String(sp_preset.get("border_hex", "#F2C64E")), UITheme.COL_GOLD)
+		sw.custom_minimum_size = Vector2(20, 32)
+		hb.add_child(sw)
+
 		var l := UITheme.make_label("%s  [%s] — %s" % [
 			String(b["name_cn"]),
 			"已解锁" if owned else "未拥有",
 			String(b.get("signature_obtain_hint", "")),
 		], UITheme.COL_TEXT_LIGHT, 12)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card_row.add_child(l)
+		hb.add_child(l)
+
+		if owned:
+			var b_lock := UITheme.make_button("★已设为默认" if locked_def else "设为默认蓝图", UITheme.COL_GOLD if locked_def else UITheme.COL_PANEL_BLUE, UITheme.COL_TEXT_INK if locked_def else UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 5)
+			b_lock.pressed.connect(func():
+				GameState.locked_blueprint_id = "" if locked_def else bid
+				GameState.save_to_disk()
+				AudioSynth.play_click()
+				_refresh_ui()
+			)
+			hb.add_child(b_lock)
 	UITheme.refresh_top_hud(hud_refs)

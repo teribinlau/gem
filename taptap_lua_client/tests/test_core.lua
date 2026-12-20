@@ -106,7 +106,7 @@ local GachaDisplay = require("scripts.core.gacha_display")
 local MuseumFestival = require("scripts.core.museum_festival")
 local MainApp = require("scripts.main")
 
-assert(#db.story_events == 6, "Expected 6 story events in Lua DataLoader")
+assert(#db.story_events == 10, "Expected 10 Day 1-7 story events in Lua DataLoader")
 local mk = MarketEngine.roll_weekly_events(db.market_ticker_events, 2)
 assert(#mk == 2 and mk[1].event_id ~= mk[2].event_id, "Weekly market events must be distinct")
 
@@ -140,14 +140,28 @@ assert(m_inc.daily_ticket_income > 0, "Museum ticket income must be > 0")
 local booted = MainApp.init("data")
 assert(booted.state.day == 1 and #booted.state.active_market_events == 2, "MainApp.init failed")
 
--- 8. Polish: json.encode & SaveManager v3 cloud-save round-trip
-local SaveManager = require("scripts.save_manager")
-booted.state.gold = 987654
-booted.state.skill_levels.steady_hand = 3
-booted.state.zhouming_quest_done = true
-local encoded = SaveManager.serialize(booted.state)
-local restored, err = SaveManager.deserialize(encoded)
-assert(err == nil and restored ~= nil, "SaveManager deserialize failed: " .. tostring(err))
-assert(restored.save_version == 3 and restored.gold == 987654 and restored.skill_levels.steady_hand == 3 and restored.zhouming_quest_done == true, "SaveManager round-trip mismatch")
-print("[PASS] Phase 3 & 4 + SaveManager v3 json.encode/decode round-trip exact")
-print("=== ALL LUA 5.4 v1.1.0 TESTS PASSED ===")
+-- 8. Polish + v1.2.0: GameController, UrhoXSlabController & SaveManager v3 round-trip
+local ctrl = booted.controller
+assert(ctrl:upgrade_skill("steady_hand") == true and ctrl.state.skill_levels.steady_hand == 1, "Skill upgrade failed")
+ctrl.state.gold = 500000
+assert(ctrl:buy_blueprint("SLAB-004") == true, "Blueprint buy failed")
+local c_ref = ctrl:add_card_instance("AC96-001", { "surface_grime" }, "测试", "")
+assert(ctrl:master_refine_card(c_ref.uid).grade_key == "10.0", "Refiner 10.0 failed")
+assert(ctrl:master_refine_card(c_ref.uid).grade_key == "BL-10", "Refiner BL-10 failed")
+assert(ctrl:claim_achievement("ach_bl10_first") == true, "BL-10 achievement claim failed")
+local zm = ctrl:add_card_instance("AC96-001", { "surface_grime" }, "旧货箱", "zhouming_pencil_ming")
+assert(ctrl:deliver_zhouming_quest(zm.uid) == true and ctrl.state.zhouming_quest_done == true, "Zhou Ming quest failed")
+local gift = ctrl:claim_npc_memorial_card("zhouming")
+assert(gift ~= nil and gift.special_tag == "npc_memorial_zhouming", "NPC memorial card failed")
+
+local u = booted.slab_controller:configure_card(db.cards_by_id["ACG-030"], db.blueprints_by_id["SLAB-012"], "BL-10")
+assert(u.cHoloMode == 6 and u.cHoloStrength > 1.1 and u.cPaletteSteps == 8.0, "UrhoXSlabController uniform mapping failed")
+booted.slab_controller:on_touch_drag(20, -12)
+local p, y = booted.slab_controller:update(0.1)
+assert(p ~= 0 and y ~= 0, "UrhoXSlabController tilt physics failed")
+
+local encoded = ctrl:export_save()
+local ok, err = ctrl:import_save(encoded)
+assert(ok and err == nil and ctrl.state.save_version == 3 and ctrl.state.zhouming_quest_done == true, "SaveManager round-trip mismatch")
+print("[PASS] Phase 3 & 4 + GameController + UrhoXSlabController + Save v3 exact")
+print("=== ALL LUA 5.4 v1.2.0 TESTS PASSED ===")

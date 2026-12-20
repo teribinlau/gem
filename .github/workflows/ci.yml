@@ -1,4 +1,4 @@
-name: Pixel Slab Shop CI (Data + Lua 5.4 + Godot 4.3)
+name: Pixel Slab Shop CI (Data + Lua 5.4 + Web Demo + Godot 4.3)
 
 on:
   push:
@@ -13,16 +13,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Lua 5.4 & Python Pillow check
+      - name: Install Lua 5.4, Node.js & unzip
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq lua5.4 unzip
+          sudo apt-get install -y -qq lua5.4 unzip nodejs
 
       - name: Validate canonical JSON data & dual-engine mirrors
         run: python3 scripts/sync_data.py --check
 
-      - name: Run TapTap制造 Lua 5.4 full parity & Save v3 tests
-        run: (cd taptap_lua_client && lua5.4 tests/test_core.lua)
+      - name: Run TapTap制造 Lua 5.4 parity tests & 7-day CLI demo
+        run: |
+          (cd taptap_lua_client && lua5.4 tests/test_core.lua && lua5.4 play_cli.lua --demo)
+
+      - name: Rebuild & verify HTML5 Web Demo JS syntax + 1:1 valuation parity
+        run: |
+          python3 scripts/build_web_demo.py
+          node -e '
+          const fs = require("fs"), vm = require("vm");
+          const html = fs.readFileSync("web_demo/index.html", "utf8");
+          const m = html.match(/<script>([\s\S]*)<\/script>/);
+          if (!m) throw new Error("Missing script tag");
+          const script = m[1].replace(/STATE = loadState\(\);\s*renderAll\(\);/, "") + `
+            const v1 = calcValue(CARDS_BY_ID["AC96-002"], "7.0", null, 99, []);
+            const v2 = calcValue(CARDS_BY_ID["AC96-002"], "BL-10", BP_BY_ID["SLAB-002"], 1, []);
+            const v3 = calcValue(CARDS_BY_ID["ACG-030"], "BL-10", BP_BY_ID["SLAB-012"], 1, []);
+            if (v1 !== 4900 || v2 !== 456435 || v3 !== 4252500000) throw new Error("Parity fail: " + [v1, v2, v3]);
+            console.log("[PASS] Web Demo JS 1:1 valuation parity exact (" + v1 + " -> " + v2 + " -> " + v3 + ")");
+          `;
+          const sandbox = { window: { addEventListener: () => {} }, document: { getElementById: () => ({}), createElement: () => ({}) }, localStorage: { getItem: () => null, setItem: () => {} }, console };
+          vm.runInNewContext(script, sandbox);
+          '
 
       - name: Download Godot 4.3-stable headless Linux binary
         run: |
@@ -30,7 +50,7 @@ jobs:
           unzip -q godot4.zip -d godot_bin
           chmod +x godot_bin/Godot_v4.3-stable_linux.x86_64
 
-      - name: Import project & run Godot 4.3 headless test suites
+      - name: Import project & run all Godot 4.3 headless tests + 13-scene Autoload smoke test
         run: |
           GODOT=./godot_bin/Godot_v4.3-stable_linux.x86_64
           $GODOT --headless --path godot_client --import --quit
@@ -38,3 +58,4 @@ jobs:
           $GODOT --headless --path godot_client --script res://tests/test_phase2.gd
           $GODOT --headless --path godot_client --script res://tests/test_phase3_4.gd
           $GODOT --headless --path godot_client --script res://tests/test_polish.gd
+          $GODOT --headless --path godot_client res://tests/test_autoload_smoke.tscn --quit-after 25

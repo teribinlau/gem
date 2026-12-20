@@ -23,7 +23,7 @@ CARDS_JSON = os.path.join(ROOT, "data", "cards_mvp30.json")
 
 
 def ensure_dirs() -> None:
-    for sub in ("palettes", "patterns", "cards", os.path.join("cards", "by_id"), "packs"):
+    for sub in ("palettes", "patterns", "cards", os.path.join("cards", "by_id"), "packs", "npcs"):
         os.makedirs(os.path.join(OUT_DIR, sub), exist_ok=True)
 
 
@@ -465,13 +465,139 @@ def generate_packs() -> None:
         img.save(os.path.join(OUT_DIR, "packs", fname))
 
 
+def generate_npc_portraits() -> None:
+    """Generates 7 crisp 48x48 pixel-art portraits for Pixel Slab Shop's town cast."""
+    specs = {
+        "xiaoli": {
+            "bg": (58, 44, 62), "accent": (224, 122, 95), "skin": (246, 206, 174),
+            "hair": (48, 36, 32), "coat": (214, 102, 74), "shirt": (246, 236, 210),
+            "prop": "cap",
+        },
+        "linwei": {
+            "bg": (34, 54, 58), "accent": (129, 178, 154), "skin": (248, 214, 188),
+            "hair": (36, 30, 48), "coat": (58, 114, 98), "shirt": (236, 204, 118),
+            "prop": "loupe",
+        },
+        "zhouming": {
+            "bg": (38, 48, 68), "accent": (109, 131, 163), "skin": (238, 198, 168),
+            "hair": (42, 42, 50), "coat": (76, 104, 144), "shirt": (218, 226, 238),
+            "prop": "glasses",
+        },
+        "laowu": {
+            "bg": (58, 48, 34), "accent": (200, 155, 60), "skin": (228, 184, 148),
+            "hair": (132, 126, 120), "coat": (144, 102, 48), "shirt": (228, 210, 172),
+            "prop": "flatcap",
+        },
+        "chen": {
+            "bg": (44, 56, 44), "accent": (125, 154, 107), "skin": (236, 196, 166),
+            "hair": (212, 216, 222), "coat": (92, 116, 82), "shirt": (242, 232, 204),
+            "prop": "artist",
+        },
+        "akai": {
+            "bg": (64, 34, 42), "accent": (224, 90, 71), "skin": (242, 198, 164),
+            "hair": (32, 28, 38), "coat": (196, 58, 52), "shirt": (46, 52, 68),
+            "prop": "headband",
+        },
+        "subai": {
+            "bg": (28, 38, 68), "accent": (78, 104, 168), "skin": (246, 214, 190),
+            "hair": (46, 52, 74), "coat": (44, 62, 112), "shirt": (248, 244, 234),
+            "prop": "monocle",
+        },
+    }
+    ink = (22, 20, 28)
+    gold = (242, 198, 78)
+
+    for npc_id, s in specs.items():
+        w, h = 48, 48
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+        d = ImageDraw.Draw(img)
+
+        # Framed pixel backdrop with subtle diagonal highlight
+        d.rectangle([0, 0, w - 1, h - 1], fill=s["bg"], outline=ink)
+        d.rectangle([2, 2, w - 3, h - 3], outline=s["accent"])
+        for x in range(4, w - 4, 4):
+            d.point((x, 4), fill=s["accent"])
+
+        # Shoulders / Jacket
+        d.rectangle([9, 32, 38, 45], fill=s["coat"], outline=ink)
+        d.polygon([(18, 32), (24, 41), (30, 32)], fill=s["shirt"], outline=ink)
+        # Neck
+        d.rectangle([20, 27, 27, 33], fill=s["skin"], outline=ink)
+        # Head
+        d.rectangle([15, 12, 32, 28], fill=s["skin"], outline=ink)
+        # Ears
+        d.rectangle([13, 18, 15, 22], fill=s["skin"], outline=ink)
+        d.rectangle([32, 18, 34, 22], fill=s["skin"], outline=ink)
+
+        # Hair base
+        d.rectangle([14, 9, 33, 15], fill=s["hair"], outline=ink)
+        d.rectangle([14, 13, 16, 20], fill=s["hair"])
+        d.rectangle([31, 13, 33, 20], fill=s["hair"])
+
+        # Eyes & Mouth
+        d.rectangle([18, 19, 20, 21], fill=ink)
+        d.rectangle([27, 19, 29, 21], fill=ink)
+        d.point((18, 19), fill=(255, 255, 255))
+        d.point((27, 19), fill=(255, 255, 255))
+        d.line([(21, 25), (26, 25)], fill=(158, 86, 78))
+
+        # Character-specific pixel props
+        prop = s["prop"]
+        if prop == "cap":
+            d.rectangle([13, 7, 34, 13], fill=s["accent"], outline=ink)
+            d.rectangle([24, 11, 37, 13], fill=(176, 74, 54), outline=ink)
+            d.point((24, 24), fill=(158, 86, 78))
+        elif prop == "loupe":
+            # Long bob + scarf + brass jeweler loupe
+            d.rectangle([13, 14, 16, 28], fill=s["hair"], outline=ink)
+            d.rectangle([31, 14, 34, 28], fill=s["hair"], outline=ink)
+            d.rectangle([16, 31, 31, 35], fill=s["accent"], outline=ink)
+            d.ellipse([21, 36, 27, 42], fill=gold, outline=ink)
+            d.rectangle([23, 38, 25, 40], fill=(136, 232, 246))
+        elif prop == "glasses":
+            # Rectangular pixel glasses + plaid collar lines
+            d.rectangle([16, 17, 22, 22], outline=(36, 44, 62))
+            d.rectangle([25, 17, 31, 22], outline=(36, 44, 62))
+            d.line([(22, 19), (25, 19)], fill=(36, 44, 62))
+            for px in range(12, 36, 5):
+                d.line([(px, 34), (px, 44)], fill=(54, 78, 116))
+        elif prop == "flatcap":
+            # Newsboy flat cap + graying mustache
+            d.rectangle([12, 7, 35, 12], fill=(116, 84, 42), outline=ink)
+            d.line([(12, 12), (37, 12)], fill=ink)
+            d.rectangle([19, 23, 28, 25], fill=s["hair"])
+            d.rectangle([32, 36, 37, 41], fill=gold, outline=ink)
+        elif prop == "artist":
+            # Round artist glasses + silver goatee + brush pen
+            d.rectangle([17, 18, 21, 22], outline=gold)
+            d.rectangle([26, 18, 30, 22], outline=gold)
+            d.line([(21, 20), (26, 20)], fill=gold)
+            d.rectangle([21, 26, 26, 29], fill=s["hair"])
+            d.line([(35, 29), (41, 42)], fill=gold, width=2)
+        elif prop == "headband":
+            # Spiky hair + crimson tournament headband
+            for sx in (15, 20, 25, 30):
+                d.polygon([(sx, 10), (sx + 2, 5), (sx + 4, 10)], fill=s["hair"], outline=ink)
+            d.rectangle([14, 12, 33, 15], fill=s["accent"], outline=ink)
+            d.rectangle([33, 13, 39, 15], fill=s["accent"])
+        elif prop == "monocle":
+            # Golden monocle + bow/tiepin
+            d.rectangle([25, 17, 31, 22], outline=gold)
+            d.line([(31, 22), (32, 31)], fill=gold)
+            d.rectangle([23, 34, 25, 42], fill=gold)
+            d.rectangle([22, 33, 26, 36], fill=(184, 46, 58), outline=ink)
+
+        img.save(os.path.join(OUT_DIR, "npcs", f"npc_{npc_id}.png"))
+
+
 def main() -> None:
     ensure_dirs()
     generate_palettes()
     generate_patterns()
     generate_cards()
     generate_packs()
-    print(f"Generated 30 unique card faces + palettes + patterns + packs -> {os.path.relpath(OUT_DIR, ROOT)}")
+    generate_npc_portraits()
+    print(f"Generated 30 unique card faces + 7 NPC portraits + palettes + patterns + packs -> {os.path.relpath(OUT_DIR, ROOT)}")
 
 
 if __name__ == "__main__":

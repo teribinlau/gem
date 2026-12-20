@@ -15,7 +15,7 @@ func _init() -> void:
 	print("=== Pixel Slab Shop (Godot 4.3 Phase 3 + Phase 4 Headless Test Suite) ===")
 	var reg := DataRegistryScript.new()
 	assert(reg.load_all(), "Failed to load shared JSON data")
-	assert(reg.story_events.size() == 6, "Expected 6 Day 1-3 story events")
+	assert(reg.story_events.size() == 10, "Expected 10 Day 1-7 story events")
 	assert(reg.npcs.size() == 7, "Expected 7 NPCs")
 
 	# Anti-AI-slop & UI tip <= 25 chars verification on runtime JSON
@@ -27,7 +27,7 @@ func _init() -> void:
 			var txt := String(ln.get("text", ""))
 			for bad in blacklist:
 				assert(txt.find(bad) == -1, "Banned AI phrase '%s' in %s" % [bad, txt])
-	print("[PASS] Story JSON verified (6 events, 7 NPCs, all tips <=25 chars, zero banned phrases)")
+	print("[PASS] Story JSON verified (10 Day 1-7 events, 7 NPCs, all tips <=25 chars, zero banned phrases)")
 
 	# 1. MarketEngine weekly roll
 	var rng := RandomNumberGenerator.new()

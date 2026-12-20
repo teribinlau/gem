@@ -195,6 +195,16 @@ func _refresh_all() -> void:
 		row.add_theme_constant_override("separation", 10)
 		card_p.add_child(row)
 
+		var ptex := CardArt.get_npc_portrait(nid)
+		if ptex != null:
+			var p_img := TextureRect.new()
+			p_img.texture = ptex
+			p_img.custom_minimum_size = Vector2(48, 48)
+			p_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			p_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			p_img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			row.add_child(p_img)
+
 		var info := UITheme.make_label("%s · %s\n好感度：%d / 35%s" % [
 			String(npc["name_cn"]),
 			String(npc["role"]),

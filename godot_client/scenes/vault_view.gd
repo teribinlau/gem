@@ -137,7 +137,8 @@ func _refresh_grid() -> void:
 		tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vb.add_child(tr)
 
-		var sp_tag := " ★铅笔「明」" if String(inst.get("special_tag", "")) == "zhouming_pencil_ming" else ""
+		var raw_tag := String(inst.get("special_tag", ""))
+		var sp_tag := " ★铅笔「明」" if raw_tag == "zhouming_pencil_ming" else (" ★签绘" if raw_tag.begins_with("npc_memorial_") else "")
 		var title := UITheme.make_label("%s [%s]%s" % [String(card["name_cn"]), String(card["rarity"]), sp_tag], UITheme.COL_GOLD if is_bl else UITheme.COL_TEXT_INK, 12)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(title)
@@ -150,11 +151,11 @@ func _refresh_grid() -> void:
 		vb.add_child(l_st)
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		row.add_theme_constant_override("separation", 3)
 		vb.add_child(row)
 
 		var uid_cap := String(inst["uid"])
-		var b_craft := UITheme.make_button("修评", UITheme.COL_TEAL, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 4)
+		var b_craft := UITheme.make_button("修评", UITheme.COL_TEAL, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 3)
 		b_craft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_craft.pressed.connect(func():
 			GameState.active_card_uid = uid_cap
@@ -162,7 +163,7 @@ func _refresh_grid() -> void:
 		)
 		row.add_child(b_craft)
 
-		var b_show := UITheme.make_button("展卡", UITheme.COL_PANEL_BLUE, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 4)
+		var b_show := UITheme.make_button("展卡", UITheme.COL_PANEL_BLUE, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 3)
 		b_show.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_show.pressed.connect(func():
 			GameState.active_card_uid = uid_cap
@@ -170,11 +171,21 @@ func _refresh_grid() -> void:
 		)
 		row.add_child(b_show)
 
-		var b_sell := UITheme.make_button("出售", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 4)
+		var b_auc := UITheme.make_button("送拍", Color("#7A3EB8"), UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 3)
+		b_auc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_auc.pressed.connect(func():
+			GameState.active_card_uid = uid_cap
+			get_tree().change_scene_to_file("res://scenes/auction_hall.tscn")
+		)
+		row.add_child(b_auc)
+
+		var b_sell := UITheme.make_button("出售", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 3)
 		b_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_sell.pressed.connect(func():
 			if GameState.remove_card_instance(uid_cap):
 				GameState.gold += val
+				GameState.save_to_disk()
+				AudioSynth.play_click()
 				UITheme.refresh_top_hud(hud_refs)
 				_refresh_grid()
 		)

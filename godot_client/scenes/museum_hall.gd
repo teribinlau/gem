@@ -89,14 +89,29 @@ func _build_ui() -> void:
 	var pass_box := PanelContainer.new()
 	pass_box.add_theme_stylebox_override("panel", UITheme.make_box(Color("#234942"), UITheme.COL_GOLD, 2, 8))
 	rv.add_child(pass_box)
-	pass_box.add_child(UITheme.make_label("商业化承诺：全流程零强制弹窗广告！首发预留「18元/月 免广告掌柜月卡」接口。", Color("#D8FFF0"), 11))
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 8)
+	pass_box.add_child(ph)
+	var pl := UITheme.make_label("零强制广告承诺！预留「18元/月 免广告掌柜月卡」接口。", Color("#D8FFF0"), 11)
+	pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(pl)
+	var b_pass := UITheme.make_button("月卡预览开关", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 4)
+	b_pass.pressed.connect(func():
+		GameState.no_ad_pass_active = not GameState.no_ad_pass_active
+		GameState.save_to_disk()
+		AudioSynth.play_click()
+		_refresh_all()
+	)
+	ph.add_child(b_pass)
 
 	UITheme.build_nav_bar(root, "museum", self)
 
 
 func _refresh_all() -> void:
 	var fest := GameState.get_active_festival()
-	lbl_festival.text = "当前季节特展：%s — %s" % [String(fest["name_cn"]), String(fest["desc"])]
+	var pass_tag := "  [掌柜月卡：已启用体验]" if GameState.no_ad_pass_active else ""
+	lbl_festival.text = "当前季节特展：%s — %s%s" % [String(fest["name_cn"]), String(fest["desc"]), pass_tag]
 
 	var m_inc := MuseumFestival.calculate_exhibition_income(
 		GameState.museum_exhibit_uids, GameState.inventory_cards, DataRegistry.cards_by_id, fest, GameState.shop_tier
@@ -107,20 +122,34 @@ func _refresh_all() -> void:
 		Valuation.format_gold(int(m_inc["daily_ticket_income"])),
 	]
 
+	var bonus_fac := String(fest.get("bonus_faction", ""))
+	var bonus_era := int(fest.get("bonus_era", 0))
 	for ch in exhibit_list.get_children():
 		ch.queue_free()
 	for inst in GameState.inventory_cards:
 		var uid := String(inst["uid"])
 		var shown: bool = uid in GameState.museum_exhibit_uids
-		var c := DataRegistry.get_card(String(inst["card_id"]))
+		var cid := String(inst["card_id"])
+		var c := DataRegistry.get_card(cid)
+		var matches_fest := (bonus_fac != "" and String(c.get("faction", "")) == bonus_fac) or (bonus_era > 0 and int(c.get("era", 0)) == bonus_era)
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
 		exhibit_list.add_child(row)
-		var l := UITheme.make_label("%s [%s · %s]" % [String(c.get("name_cn", "")), String(c.get("rarity", "")), String(inst["grade_key"])], UITheme.COL_TEXT_LIGHT, 12)
+		var tr := TextureRect.new()
+		tr.texture = UITheme.get_card_texture(cid, String(c.get("faction", "ember")))
+		tr.custom_minimum_size = Vector2(30, 40)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		row.add_child(tr)
+		var match_s := "  ★契合特展" if matches_fest else ""
+		var l := UITheme.make_label("%s [%s · %s]%s" % [String(c.get("name_cn", "")), String(c.get("rarity", "")), String(inst["grade_key"]), match_s], Color("#FFE484") if matches_fest else UITheme.COL_TEXT_LIGHT, 12)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		var b := UITheme.make_button("撤展" if shown else "布展", UITheme.COL_CRIMSON if shown else UITheme.COL_TEAL, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 4)
 		b.pressed.connect(func():
 			GameState.toggle_museum_exhibit(uid)
+			GameState.save_to_disk()
 			AudioSynth.play_click()
 			_refresh_all()
 		)

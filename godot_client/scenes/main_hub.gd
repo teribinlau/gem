@@ -231,13 +231,34 @@ func _rebuild_visitors() -> void:
 				tag_text = "支线线索!" if String(v.get("special_tag", "")) != "" else "每日免费"
 				tag_col = Color("#C86422") if String(v.get("special_tag", "")) != "" else Color("#249184")
 
+		var top_hb := HBoxContainer.new()
+		top_hb.add_theme_constant_override("separation", 8)
+		vb.add_child(top_hb)
+
+		var title_s := String(v.get("title", ""))
+		var npc_guess := CardArt.guess_npc_id(title_s + " " + String(v.get("subtitle", "")))
+		var ptex := CardArt.get_npc_portrait(npc_guess) if npc_guess != "" else null
+		if ptex != null:
+			var av := TextureRect.new()
+			av.texture = ptex
+			av.custom_minimum_size = Vector2(40, 40)
+			av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			av.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			top_hb.add_child(av)
+
+		var hdr_vb := VBoxContainer.new()
+		hdr_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr_vb.add_theme_constant_override("separation", 3)
+		top_hb.add_child(hdr_vb)
+
 		var badge := PanelContainer.new()
 		badge.add_theme_stylebox_override("panel", UITheme.make_box(tag_col, UITheme.COL_BORDER_DARK, 1, 3))
 		badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		vb.add_child(badge)
+		hdr_vb.add_child(badge)
 		badge.add_child(UITheme.make_label(tag_text, Color("#FFFFFF"), 11))
 
-		vb.add_child(UITheme.make_label(String(v.get("title", "")), UITheme.COL_TEXT_INK, 14))
+		hdr_vb.add_child(UITheme.make_label(title_s, UITheme.COL_TEXT_INK, 14))
 		var sub := UITheme.make_label(String(v.get("subtitle", "")), Color("#464C5C"), 11)
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(sub)

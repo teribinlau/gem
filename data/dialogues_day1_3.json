@@ -103,6 +103,69 @@
       "choices": [
         { "label": "收下烫金邀请函，周六见", "affinity": 15, "rep": 20, "gold_delta": 0, "stardust": 1 }
       ]
+    },
+    {
+      "event_id": "day4_akai",
+      "day": 4,
+      "npc_id": "akai",
+      "title": "地区赛冠军的厚卡委托",
+      "ui_tip": "工坊选130pt厚卡蓝图，防压损拿高分。",
+      "lines": [
+        { "speaker": "阿凯", "text": "老板！我刚在邻市地区赛打进四强，抱回一块带球衣裁片的 130pt 纪念厚卡！" },
+        { "speaker": "阿凯", "text": "普通卡套根本塞不下，硬塞还怕把四角挤塌。你这儿能配厚卡磁吸砖吗？" },
+        { "speaker": "旁白", "text": "厚卡最怕压边爆白。在工坊选好深槽蓝图，再把「手稳防爆」点上一级，准保万无一失。" }
+      ],
+      "choices": [
+        { "label": "包在我身上，给你留定制厚卡档位", "affinity": 20, "rep": 15, "gold_delta": 800 },
+        { "label": "先免费帮你做一次四角防潮定型", "affinity": 30, "rep": 22, "gold_delta": 0, "stardust": 1 }
+      ]
+    },
+    {
+      "event_id": "day5_linwei_fake",
+      "day": 5,
+      "npc_id": "linwei",
+      "title": "网点镜下的高仿风波",
+      "ui_tip": "用网点镜查四色印刷，防高仿黑心卡。",
+      "lines": [
+        { "speaker": "林薇", "text": "别紧张，今天不是来坑你的。外地来了批号称 1999 漩涡全息的假货，差点连我都打眼。" },
+        { "speaker": "林薇", "text": "那批假卡用数码喷墨压的，正面光看挺唬人，但 40 倍镜下看不到胶印玫瑰网点，卡芯也透蓝光。" },
+        { "speaker": "林薇", "text": "把这条行规记好了，以后镇上收高价货，咱俩互相通个气。" }
+      ],
+      "choices": [
+        { "label": "谢了，这杯热茶算我请你的", "affinity": 25, "rep": 18, "gold_delta": 0, "stardust": 1 },
+        { "label": "行，以后假卡档案咱俩共享", "affinity": 20, "rep": 25, "gold_delta": 500 }
+      ]
+    },
+    {
+      "event_id": "day6_subai_grail",
+      "day": 6,
+      "npc_id": "subai",
+      "title": "周六夜场的错色苍焰",
+      "ui_tip": "先定心理上限，再用跳落槌防冲动溢价。",
+      "lines": [
+        { "speaker": "苏白", "text": "今晚金色大厅座无虚席，那张 1996 漏印品红的错色龙卡就在第三号压轴位。" },
+        { "speaker": "苏白", "text": "提醒一句：前排几位藏家带足了预算。要是手头紧，不妨先把自家高分满十砖送拍回笼现金。" },
+        { "speaker": "旁白", "text": "点击拍卖厅「心理上限」设好止损线，也能随时把仓库珍藏挂上寄售台。" }
+      ],
+      "choices": [
+        { "label": "稳扎稳打，看准价位再举牌", "affinity": 20, "rep": 20, "gold_delta": 0, "stardust": 1 },
+        { "label": "今晚我就把镇店砖送上台试试水", "affinity": 25, "rep": 28, "gold_delta": 1200 }
+      ]
+    },
+    {
+      "event_id": "day7_chen_museum",
+      "day": 7,
+      "npc_id": "chen",
+      "title": "二楼展厅亮灯的夜晚",
+      "ui_tip": "去二楼博物馆布展6张镇店砖收门票。",
+      "lines": [
+        { "speaker": "陈老爷子", "text": "小伙子，一晃开店整整七天了。昨晚路过南街，看见你二楼的射灯亮得跟画廊一样。" },
+        { "speaker": "陈老爷子", "text": "我把当年压箱底的《星轨悬浮折射框》图纸抄给你。以后卡砖不只是买卖，也是给老物件留个家。" },
+        { "speaker": "旁白", "text": "二楼博物馆已全面迎客！挑 6 张契合当季特展的评级砖摆上展台，每天打烊都能稳收门票。" }
+      ],
+      "choices": [
+        { "label": "接过图纸，请老爷子剪彩开馆", "affinity": 30, "rep": 40, "gold_delta": 2000, "stardust": 2, "unlock_blueprint": "SLAB-010" }
+      ]
     }
   ]
 }

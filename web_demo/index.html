@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>像素卡砖铺 (Pixel Slab Shop) — HTML5 像素全息试玩版</title>
+<style>
+  :root {
+    --bg: #151c2e;
+    --panel: #1f2b47;
+    --panel-dark: #111829;
+    --cream: #f4ebd4;
+    --ink: #1e2230;
+    --gold: #f2c64e;
+    --gold-dark: #b68422;
+    --teal: #278a7c;
+    --crimson: #c24242;
+    --border: #0e1320;
+    --text: #eef2fa;
+    --muted: #98a8c7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Courier New", "PingFang SC", "Microsoft YaHei", monospace;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  img, canvas { image-rendering: pixelated; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .hud {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: var(--panel-dark); border: 3px solid var(--gold); padding: 8px 12px;
+  }
+  .hud-title { font-weight: 800; color: var(--gold); font-size: 16px; margin-right: 6px; }
+  .pill { background: #223052; border: 2px solid var(--border); padding: 3px 8px; font-size: 12px; }
+  .pill b { color: var(--gold); }
+  .ticker {
+    background: #2b2444; border: 2px solid var(--gold); padding: 6px 10px;
+    color: #ffe699; font-size: 12px;
+  }
+  .nav {
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  button {
+    cursor: pointer; font-family: inherit; font-weight: 700; font-size: 12px;
+    border: 2px solid var(--border); padding: 7px 11px; color: var(--text);
+    background: var(--panel); transition: transform 0.06s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.active { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); }
+  button.gold { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); }
+  button.teal { background: var(--teal); color: #fff; }
+  button.crimson { background: var(--crimson); color: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 3px solid var(--border); padding: 12px; }
+  .panel-dark { background: var(--panel-dark); border: 3px solid var(--border); padding: 12px; }
+  .card-box {
+    background: var(--cream); color: var(--ink); border: 2px solid var(--border);
+    padding: 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .card-box.bl10 { background: #181a24; color: var(--gold); border: 3px solid var(--gold); }
+  .visitors { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .badge {
+    display: inline-block; padding: 2px 6px; font-size: 11px; font-weight: 700;
+    color: #fff; border: 1px solid var(--border);
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .toast {
+    background: #173c36; border: 2px solid var(--teal); color: #a7ffe8;
+    padding: 7px 10px; font-size: 12px;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(10, 14, 24, 0.82);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal {
+    max-width: 720px; width: 100%; background: var(--cream); color: var(--ink);
+    border: 4px solid var(--gold); padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  canvas.stage { display: block; margin: 0 auto; background: #10182b; border: 3px solid var(--gold); cursor: crosshair; max-width: 100%; }
+  select, input[type="number"], input[type="range"] {
+    background: var(--panel-dark); color: var(--text); border: 2px solid var(--gold-dark);
+    padding: 4px 6px; font-family: inherit; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud" id="hud"></div>
+  <div class="ticker" id="ticker"></div>
+  <div class="nav" id="nav"></div>
+  <div class="toast" id="toast">欢迎来到潮汐镇南街 14 号《像素卡砖铺》！点击【剧情】或接待今日客牌开始营业。</div>
+  <div id="view"></div>
+</div>
+<div id="modalRoot"></div>
+
+<script>
+const GAME_DATA = {"cards":{"schema_version":"1.0.1","ip_title":"秘境纪元 (Aether Chronicles)","currency":"GOLD","notes":"首批 MVP 30 张原创卡牌主数据表（已完成数值仿真校准：base_value 为乘以版次与工艺系数前的裸基价），兼容 Godot 4 与 TapTap制造 Lua 5.4。","factions":{"ember":{"name_cn":"炎狱龙裔","name_en":"Ember","accent_hex":"#E04F2E"},"tide":{"name_cn":"潮汐秘术","name_en":"Tide","accent_hex":"#2A8CE0"},"verdant":{"name_cn":"翡翠森灵","name_en":"Verdant","accent_hex":"#3BB273"},"astral":{"name_cn":"虚空圣器","name_en":"Astral","accent_hex":"#9B5DE5"}},"rarities":{"C":{"name_cn":"普卡","craft_mult":1.0,"default_holo":"none"},"R":{"name_cn":"银字","craft_mult":1.5,"default_holo":"silver_foil_title"},"RH":{"name_cn":"逆闪","craft_mult":2.2,"default_holo":"reverse_sheen"},"H":{"name_cn":"星云全息","craft_mult":4.0,"default_holo":"cosmos_holo"},"SAR":{"name_cn":"浮雕纹理闪","craft_mult":7.5,"default_holo":"textured_emboss"},"CI":{"name_cn":"碎钻折光","craft_mult":11.0,"default_holo":"cracked_ice"},"GS":{"name_cn":"24K金边浮雕","craft_mult":16.0,"default_holo":"gold_secret"},"PR":{"name_cn":"幻彩黑标异画","craft_mult":26.0,"default_holo":"prismatic_alt"},"GRAIL":{"name_cn":"传世孤品","craft_mult":60.0,"default_holo":"mythic_prismatic"}},"cards":[{"card_id":"AC96-001","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"灰烬幼龙·小火炭","name_en":"Cinder Whelp","faction":"ember","rarity":"C","holo_type":"none","slab_form":"35pt_standard","base_value":40,"standard_weight_g":1.86,"centering_difficulty":"easy","uv_watermark":"genesis_star_96","artist":"陈墨白 (M. Chen)","unlock_shop_tier":1,"flavor_text":"1996年秋天校门口五块钱一包，谁书包里没夹过两张折了角的小火炭？","common_defects":["edge_whitening","corner_ding","surface_grime"],"counterfeit_risk":"low"},{"card_id":"AC96-002","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"熔核烈焰龙","name_en":"Ember Dragon","faction":"ember","rarity":"H","holo_type":"linear_rainbow_96","slab_form":"35pt_standard","base_value":350,"standard_weight_g":2.04,"centering_difficulty":"hard","uv_watermark":"genesis_star_96","artist":"陈墨白 (M. Chen)","unlock_shop_tier":1,"flavor_text":"创世初版最具代表性的门面卡。左下角那枚小小星印，是整整一代人的白月光。","common_defects":["inked_edge","print_line","off_center","reprint_spoof"],"counterfeit_risk":"very_high"},{"card_id":"AC96-003","set_code":"GEN96","era":1,"year":1996,"edition":"unlimited","edition_mult":1.0,"name_cn":"潮汐学徒·露娜","name_en":"Tide Initiate Luna","faction":"tide","rarity":"C","holo_type":"none","slab_form":"35pt_standard","base_value":65,"standard_weight_g":1.85,"centering_difficulty":"easy","uv_watermark":"genesis_wave_96","artist":"林海音 (H. Lin)","unlock_shop_tier":1,"flavor_text":"初代水系新手预组必带三张的过牌卡，至今仍有老牌手坚持留一张当幸运符。","common_defects":["surface_grime","light_warp","corner_ding"],"counterfeit_risk":"low"},{"card_id":"AC96-004","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"深渊海皇·利维坦","name_en":"Abyssal Leviathan","faction":"tide","rarity":"H","holo_type":"linear_rainbow_96","slab_form":"35pt_standard","base_value":290,"standard_weight_g":2.03,"centering_difficulty":"hard","uv_watermark":"genesis_wave_96","artist":"林海音 (H. Lin)","unlock_shop_tier":1,"flavor_text":"深蓝卡面极易显露细微划痕，品相9.5以上在二手市场一卡难求。","common_defects":["micro_scratch","silvering_edge","inked_edge","off_center"],"counterfeit_risk":"high"},{"card_id":"AC96-005","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"苔藓幼鹿","name_en":"Mossback Fawn","faction":"verdant","rarity":"R","holo_type":"silver_foil_title","slab_form":"35pt_standard","base_value":85,"standard_weight_g":1.89,"centering_difficulty":"normal","uv_watermark":"genesis_leaf_96","artist":"苏青 (Q. Su)","unlock_shop_tier":1,"flavor_text":"标题处压印了早年少见的雾面银字，迎着侧光像清晨叶尖的露珠。","common_defects":["edge_whitening","light_warp","surface_grime"],"counterfeit_risk":"low"},{"card_id":"AC96-006","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"世界树古灵·艾尔德","name_en":"Elder Treant Aeld","faction":"verdant","rarity":"H","holo_type":"linear_rainbow_96","slab_form":"35pt_standard","base_value":260,"standard_weight_g":2.03,"centering_difficulty":"normal","uv_watermark":"genesis_leaf_96","artist":"苏青 (Q. Su)","unlock_shop_tier":1,"flavor_text":"1996年印厂第一批次的翠绿油墨略偏冷调，行家闭着眼摸纸纹都能认出来。","common_defects":["crease_shallow","edge_whitening","off_center"],"counterfeit_risk":"medium"},{"card_id":"AC96-007","set_code":"GEN96","era":1,"year":1996,"edition":"unlimited","edition_mult":1.0,"name_cn":"裂隙沙漏","name_en":"Rift Hourglass","faction":"astral","rarity":"R","holo_type":"silver_foil_title","slab_form":"35pt_standard","base_value":180,"standard_weight_g":1.88,"centering_difficulty":"normal","uv_watermark":"genesis_sigil_96","artist":"陈墨白 (M. Chen)","unlock_shop_tier":1,"flavor_text":"因效果过于强势，上市半年就被关进初代禁卡表，反而成了卡店高价收牌常客。","common_defects":["corner_ding","dent_nail","surface_grime"],"counterfeit_risk":"medium"},{"card_id":"AC96-008","set_code":"GEN96","era":1,"year":1996,"edition":"1st_ed","edition_mult":3.5,"name_cn":"黑曜魔导石","name_en":"Obsidian Mana Stone","faction":"astral","rarity":"H","holo_type":"linear_rainbow_96","slab_form":"35pt_standard","base_value":420,"standard_weight_g":2.04,"centering_difficulty":"hard","uv_watermark":"genesis_sigil_96","artist":"陈墨白 (M. Chen)","unlock_shop_tier":2,"flavor_text":"纯黑边框配零费爆发效果，历来是高仿假卡与蓝笔补边重灾区。","common_defects":["inked_edge","no_black_core","blurry_rosette","off_center"],"counterfeit_risk":"very_high"},{"card_id":"AC99-009","set_code":"WYR99","era":2,"year":1999,"edition":"1st_ed","edition_mult":3.5,"name_cn":"赤翼火蜥","name_en":"Crimson Drake","faction":"ember","rarity":"RH","holo_type":"reverse_sheen","slab_form":"35pt_standard","base_value":130,"standard_weight_g":1.96,"centering_difficulty":"normal","uv_watermark":"wyrm_crest_99","artist":"高桥健 (K. Takahashi)","unlock_shop_tier":1,"flavor_text":"《古龙觉醒》首创卡框逆向镀闪，可惜那批逆闪涂层极其怕干摩擦。","common_defects":["micro_scratch","light_warp","edge_whitening"],"counterfeit_risk":"low"},{"card_id":"AC99-010","set_code":"WYR99","era":2,"year":1999,"edition":"1st_ed","edition_mult":3.5,"name_cn":"星穹炎皇·伊格尼斯","name_en":"Astral Flame Ignis","faction":"ember","rarity":"H","holo_type":"cosmos_holo","slab_form":"35pt_standard","base_value":520,"standard_weight_g":2.05,"centering_difficulty":"hard","uv_watermark":"wyrm_crest_99","artist":"高桥健 (K. Takahashi)","unlock_shop_tier":2,"flavor_text":"如果背景里的星云涡旋刚好落在龙口吐息处，行家管它叫「吞星旋」，市价翻番。","common_defects":["print_line","silvering_edge","crease_shallow"],"counterfeit_risk":"high"},{"card_id":"AC99-011","set_code":"WYR99","era":2,"year":1999,"edition":"unlimited","edition_mult":1.0,"name_cn":"冰川歌姬·赛莲","name_en":"Glacier Siren","faction":"tide","rarity":"H","holo_type":"cosmos_holo","slab_form":"35pt_standard","base_value":340,"standard_weight_g":2.04,"centering_difficulty":"normal","uv_watermark":"wyrm_crest_99","artist":"林海音 (H. Lin)","unlock_shop_tier":2,"flavor_text":"千禧年前夕女玩家人气第一的星云闪，冰蓝色卡面在冷光灯下宛如碎冰。","common_defects":["print_line","surface_grime","corner_ding"],"counterfeit_risk":"medium"},{"card_id":"AC99-012","set_code":"WYR99","era":2,"year":1999,"edition":"1st_ed","edition_mult":3.5,"name_cn":"荆棘圣骑士","name_en":"Bramble Paladin","faction":"verdant","rarity":"RH","holo_type":"reverse_sheen","slab_form":"35pt_standard","base_value":150,"standard_weight_g":1.96,"centering_difficulty":"normal","uv_watermark":"wyrm_crest_99","artist":"苏青 (Q. Su)","unlock_shop_tier":2,"flavor_text":"当年卡店老板拿来做镇店周赛参与奖，多数都被小鬼头塞进裤兜揉皱了。","common_defects":["crease_shallow","dent_nail","edge_whitening"],"counterfeit_risk":"low"},{"card_id":"AC99-013","set_code":"WYR99","era":2,"year":1999,"edition":"1st_ed","edition_mult":3.5,"name_cn":"月蚀占星师","name_en":"Eclipse Stargazer","faction":"astral","rarity":"H","holo_type":"cosmos_holo","slab_form":"35pt_standard","base_value":460,"standard_weight_g":2.05,"centering_difficulty":"hard","uv_watermark":"wyrm_crest_99","artist":"陈墨白 (M. Chen)","unlock_shop_tier":2,"flavor_text":"卡面星轨与星云全息膜逐帧重合，是全系列最受装裱党追捧的紫色核心。","common_defects":["print_line","off_center","blurry_rosette"],"counterfeit_risk":"high"},{"card_id":"AC03-014","set_code":"ABY03","era":3,"year":2003,"edition":"1st_ed","edition_mult":3.5,"name_cn":"银鳞海龙王","name_en":"Silver-Scale Sea King","faction":"tide","rarity":"H","holo_type":"ripple_water_03","slab_form":"35pt_standard","base_value":640,"standard_weight_g":2.12,"centering_difficulty":"normal","uv_watermark":"abyss_anchor_03","artist":"林海音 (H. Lin)","unlock_shop_tier":2,"flavor_text":"2003年独家水波纹冷烫工艺，倾斜卡片时银边会像退潮一样泛起浪花。","common_defects":["silvering_edge","light_warp","micro_scratch"],"counterfeit_risk":"medium"},{"card_id":"AC03-015","set_code":"ABY03","era":3,"year":2003,"edition":"1st_ed","edition_mult":3.5,"name_cn":"熔岩铁砧守卫","name_en":"Magma Anvil Warden","faction":"ember","rarity":"SAR","holo_type":"textured_emboss","slab_form":"130pt_relic","base_value":900,"standard_weight_g":3.65,"centering_difficulty":"normal","uv_watermark":"abyss_anchor_03","artist":"高桥健 (K. Takahashi)","unlock_shop_tier":3,"flavor_text":"第一张嵌入真实锻打赤铜微片的130pt厚卡，拿在手里沉甸甸的。","common_defects":["corner_ding","edge_whitening","surface_grime"],"counterfeit_risk":"medium"},{"card_id":"AC03-016","set_code":"ABY03","era":3,"year":2003,"edition":"unlimited","edition_mult":1.0,"name_cn":"翡翠萤光蛾","name_en":"Emerald Glowmoth","faction":"verdant","rarity":"H","holo_type":"ripple_water_03","slab_form":"35pt_standard","base_value":420,"standard_weight_g":2.1,"centering_difficulty":"easy","uv_watermark":"abyss_anchor_03","artist":"苏青 (Q. Su)","unlock_shop_tier":2,"flavor_text":"紫外灯一照，蝶翼上会浮现出原本肉眼看不见的青色暗纹——正版独有彩蛋。","common_defects":["light_warp","micro_scratch"],"counterfeit_risk":"low"},{"card_id":"AC03-017","set_code":"ABY03","era":3,"year":2003,"edition":"1st_ed","edition_mult":3.5,"name_cn":"沉船星盘·残件","name_en":"Sunken Astrolabe Relic","faction":"astral","rarity":"SAR","holo_type":"textured_emboss","slab_form":"130pt_relic","base_value":1050,"standard_weight_g":3.72,"centering_difficulty":"hard","uv_watermark":"abyss_anchor_03","artist":"陈墨白 (M. Chen)","unlock_shop_tier":3,"flavor_text":"加厚卡体自带黄铜指针浮雕，热压修复时温度稍微高两度就会把压纹烫平。","common_defects":["corner_ding","dent_nail","wrong_weight_plastic"],"counterfeit_risk":"high"},{"card_id":"AC08-018","set_code":"AST08","era":4,"year":2008,"edition":"1st_ed","edition_mult":3.5,"name_cn":"星界双子神官","name_en":"Astral Twin Oracles","faction":"astral","rarity":"SAR","holo_type":"textured_emboss","slab_form":"35pt_standard","base_value":1200,"standard_weight_g":2.18,"centering_difficulty":"hard","uv_watermark":"sanctum_halo_08","artist":"白川澪 (M. Shirakawa)","unlock_shop_tier":3,"flavor_text":"系列历史上首张无框全图压纹异画，开启了现代高罕收藏时代。","common_defects":["off_center","print_line","blurry_rosette"],"counterfeit_risk":"high"},{"card_id":"AC08-019","set_code":"AST08","era":4,"year":2008,"edition":"1st_ed","edition_mult":3.5,"name_cn":"森林贤者·年轮之冠","name_en":"Sylvan Sage of Rings","faction":"verdant","rarity":"SAR","holo_type":"textured_emboss","slab_form":"35pt_standard","base_value":1100,"standard_weight_g":2.17,"centering_difficulty":"normal","uv_watermark":"sanctum_halo_08","artist":"苏青 (Q. Su)","unlock_shop_tier":3,"flavor_text":"压纹直接做成了树干年轮的同心圆，用指腹隔着薄套都能感受到细腻纹理。","common_defects":["light_warp","edge_whitening","dent_nail"],"counterfeit_risk":"medium"},{"card_id":"AC08-020","set_code":"AST08","era":4,"year":2008,"edition":"1st_ed","edition_mult":3.5,"name_cn":"炽炎凤凰·涅槃全图","name_en":"Solar Phoenix Full Art","faction":"ember","rarity":"CI","holo_type":"cracked_ice","slab_form":"35pt_standard","base_value":1350,"standard_weight_g":2.2,"centering_difficulty":"hard","uv_watermark":"sanctum_halo_08","artist":"高桥健 (K. Takahashi)","unlock_shop_tier":3,"flavor_text":"火羽与碎钻折光叠在一起，哪怕只转五度角也能炸出一片赤金色像素星芒。","common_defects":["micro_scratch","off_center","no_black_core"],"counterfeit_risk":"high"},{"card_id":"AC08-021","set_code":"AST08","era":4,"year":2008,"edition":"unlimited","edition_mult":1.0,"name_cn":"寒渊鲸灵","name_en":"Frostwhale Spirit","faction":"tide","rarity":"CI","holo_type":"cracked_ice","slab_form":"35pt_standard","base_value":1450,"standard_weight_g":2.19,"centering_difficulty":"normal","uv_watermark":"sanctum_halo_08","artist":"林海音 (H. Lin)","unlock_shop_tier":3,"flavor_text":"冰裂碎钻闪膜配深海鲸鱼，被公认为最适合装进「深海丝绒蓝砖」的绝配卡。","common_defects":["light_warp","silvering_edge"],"counterfeit_risk":"medium"},{"card_id":"AC16-022","set_code":"ANN16","era":5,"year":2016,"edition":"anniversary_reprint","edition_mult":1.4,"name_cn":"熔核烈焰龙（20周年复刻）","name_en":"Ember Dragon (20th Reprint)","faction":"ember","rarity":"H","holo_type":"linear_rainbow_16","slab_form":"35pt_standard","base_value":240,"standard_weight_g":1.98,"centering_difficulty":"easy","uv_watermark":"anniv20_seal_16","artist":"陈墨白 (M. Chen)","unlock_shop_tier":2,"flavor_text":"无良卡贩最爱拿它冒充1996初版！拿比色卡一贴卡背，蔚蓝色浅了整整两度。","common_defects":["reprint_spoof","light_warp"],"counterfeit_risk":"high"},{"card_id":"AC16-023","set_code":"ANN16","era":5,"year":2016,"edition":"1st_ed","edition_mult":3.5,"name_cn":"秘银圣杯·24K纯金版","name_en":"Mithril Chalice 24K Gold","faction":"astral","rarity":"GS","holo_type":"gold_secret","slab_form":"130pt_relic","base_value":1800,"standard_weight_g":4.15,"centering_difficulty":"normal","uv_watermark":"anniv20_seal_16","artist":"白川澪 (M. Shirakawa)","unlock_shop_tier":4,"flavor_text":"二十周年限量金属镀层厚卡，标准重量高达4.15克，塑料假货一上秤立刻现形。","common_defects":["wrong_weight_plastic","micro_scratch","corner_ding"],"counterfeit_risk":"very_high"},{"card_id":"AC16-024","set_code":"ANN16","era":5,"year":2016,"edition":"1st_ed","edition_mult":3.5,"name_cn":"苍翠龙母·金边秘藏","name_en":"Verdant Broodmother Gold","faction":"verdant","rarity":"GS","holo_type":"gold_secret","slab_form":"35pt_standard","base_value":1600,"standard_weight_g":2.26,"centering_difficulty":"hard","uv_watermark":"anniv20_seal_16","artist":"苏青 (Q. Su)","unlock_shop_tier":4,"flavor_text":"翡翠叶脉与24K金边勾勒出极高对比度，出黑标满十时的金光几乎能照亮半张柜台。","common_defects":["off_center","print_line","inked_edge"],"counterfeit_risk":"high"},{"card_id":"AC24-025","set_code":"PRZ24","era":6,"year":2024,"edition":"1st_ed","edition_mult":3.5,"name_cn":"星渊龙皇·万象异画","name_en":"Star-Abyss Sovereign Alt","faction":"tide","rarity":"PR","holo_type":"prismatic_alt","slab_form":"35pt_standard","base_value":2200,"standard_weight_g":2.3,"centering_difficulty":"hard","uv_watermark":"prism_matrix_24","artist":"白川澪 (M. Shirakawa)","unlock_shop_tier":4,"flavor_text":"2024年爆红出圈的幻彩大追卡，每箱12盒平均才出一张，重封整箱骗局的头号诱饵。","common_defects":["off_center","resealed_pack_origin","blurry_rosette"],"counterfeit_risk":"very_high"},{"card_id":"AC24-026","set_code":"PRZ24","era":6,"year":2024,"edition":"1st_ed","edition_mult":3.5,"name_cn":"四圣兽合战·双开史诗卷","name_en":"Clash of Four Guardians Booklet","faction":"ember","rarity":"PR","holo_type":"prismatic_alt","slab_form":"booklet_double","base_value":3500,"standard_weight_g":5.4,"centering_difficulty":"hard","uv_watermark":"prism_matrix_24","artist":"陈墨白 × 白川澪","unlock_shop_tier":4,"flavor_text":"必须装入特制双开横幅折页砖的豪华双联卡，展开后四阵营神兽同框对峙。","common_defects":["crease_spine","corner_ding","micro_scratch"],"counterfeit_risk":"high"},{"card_id":"ACG-027","set_code":"GRAIL","era":1,"year":1996,"edition":"misprint_legend","edition_mult":12.0,"name_cn":"无影初版·错色苍焰龙","name_en":"Shadowless Blue-Flame Dragon (Misprint)","faction":"ember","rarity":"GRAIL","holo_type":"mythic_prismatic","slab_form":"35pt_standard","base_value":8000,"standard_weight_g":2.04,"centering_difficulty":"extreme","uv_watermark":"genesis_star_96","artist":"陈墨白 (M. Chen)","unlock_shop_tier":4,"flavor_text":"1996年印厂漏印品红通道造就的传说错印，烈焰意外呈现幽蓝色，存世不足20张。","common_defects":["off_center","edge_whitening","crease_shallow"],"counterfeit_risk":"very_high"},{"card_id":"ACG-028","set_code":"GRAIL","era":1,"year":1997,"edition":"trophy_unique","edition_mult":15.0,"name_cn":"1997首届秘境杯·冠军圣盾","name_en":"1997 Grand Cup Champion Aegis","faction":"astral","rarity":"GRAIL","holo_type":"gold_secret","slab_form":"130pt_relic","base_value":12000,"standard_weight_g":4.25,"centering_difficulty":"hard","uv_watermark":"trophy_crown_97","artist":"陈墨白 (M. Chen)","unlock_shop_tier":5,"flavor_text":"只颁发给1997年首届全国赛前三名的非卖品奖杯卡，每逢周六金色大厅现身必掀天价竞拍。","common_defects":["micro_scratch","corner_ding"],"counterfeit_risk":"very_high"},{"card_id":"ACG-029","set_code":"GRAIL","era":1,"year":1995,"edition":"test_print_auto","edition_mult":14.0,"name_cn":"陈墨白亲签·手绘色标样卡","name_en":"M. Chen Signed 1995 Test Print","faction":"verdant","rarity":"GRAIL","holo_type":"linear_rainbow_96","slab_form":"autograph_slab","base_value":6500,"standard_weight_g":1.92,"centering_difficulty":"normal","uv_watermark":"prototype_grid_95","artist":"陈墨白 (M. Chen)","unlock_shop_tier":3,"flavor_text":"背面还留着1995年手写校色批注的孤本样卡，上面有老爷子用金漆笔落下的亲笔签名。","common_defects":["light_warp","surface_grime"],"counterfeit_risk":"medium"},{"card_id":"ACG-030","set_code":"GRAIL","era":6,"year":2026,"edition":"one_of_one","edition_mult":25.0,"name_cn":"创世原初之戒（001/001）","name_en":"The Primeval Ring (1/1)","faction":"astral","rarity":"GRAIL","holo_type":"mythic_prismatic","slab_form":"autograph_slab","base_value":25000,"standard_weight_g":4.4,"centering_difficulty":"extreme","uv_watermark":"primeval_one_26","artist":"陈墨白 × 林海音 × 苏青","unlock_shop_tier":5,"flavor_text":"三十周年全球仅印一张的001/001编号神卡，藏在某个未拆封的周四公盘绝版箱深处。","common_defects":["off_center","print_line"],"counterfeit_risk":"very_high"}]},"defects":{"schema_version":"1.0.0","notes":"16 类 TCG 真实物理瑕疵、印厂通病与假卡破绽主数据表，与 cards_mvp30.json 严格外键对齐。","tools":{"loupe_40x":{"name_cn":"40x 放大镜","unlock_tier":1,"cost":0,"focus":"网点 / 边角起毛 / 细划痕 / 微印刷字"},"raking_light":{"name_cn":"斜角侧光灯","unlock_tier":1,"cost":0,"focus":"折痕 / 指甲压痕 / 打印线 / 翘曲 / 灰渍"},"uv_365nm":{"name_cn":"365nm 紫外灯","unlock_tier":1,"cost":450,"focus":"防伪荧光暗标 / 蓝笔补边 / 封口重封胶痕"},"scale_001g":{"name_cn":"0.01g 精密电子秤","unlock_tier":1,"cost":800,"focus":"单卡克重辨假 / 古董盲包称重辨重轻包"},"swatch_card":{"name_cn":"初版蔚蓝比色卡","unlock_tier":2,"cost":1800,"focus":"卡背油墨色差辨复刻冒充初版"},"centering_ruler":{"name_cn":"激光居中标尺","unlock_tier":2,"cost":2600,"focus":"四边居中比（50/50 至 70/30）"},"black_core_light":{"name_cn":"黑芯透光台","unlock_tier":2,"cost":3500,"focus":"三层防透黑芯层验真"}},"defects":[{"defect_id":"surface_grime","category":"physical_wear","name_cn":"表面陈年灰渍/油雾","detected_by":["raking_light","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":-1.5},"spot_haggle_discount":0.15,"restoration_method":"dust_deacidify","max_recovery":1.5,"altered_risk_base":0.0,"counterfeit_flag":false,"knowledge_tip":"老PVC卡套久了易析出油雾，用无酸防静电绒布顺纹擦拭即可零风险恢复光泽。"},{"defect_id":"light_warp","category":"physical_wear","name_cn":"受潮弧形翘曲（薯片弯）","detected_by":["raking_light"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":-0.5,"SRF":-1.0},"spot_haggle_discount":0.12,"restoration_method":"humidity_press","max_recovery":1.5,"altered_risk_base":0.03,"counterfeit_flag":false,"knowledge_tip":"闪卡金属箔层与纸基吸湿膨胀率不同导致卷曲，恒温微湿压平即可复原。"},{"defect_id":"edge_whitening","category":"physical_wear","name_cn":"卡背边缘露白（白边）","detected_by":["loupe_40x","raking_light"],"subgrade_penalty":{"CTR":0,"CRN":-0.5,"EDG":-1.5,"SRF":0},"spot_haggle_discount":0.22,"restoration_method":"edge_burnish","max_recovery":1.0,"altered_risk_base":0.14,"counterfeit_flag":false,"knowledge_tip":"切刀毛边或无套磨损露出白色纸芯；可轻度压实收敛，但施压过重会留反光压痕被判 Altered。"},{"defect_id":"silvering_edge","category":"physical_wear","name_cn":"正面全息银边剥露（Silvering）","detected_by":["raking_light","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":-1.5,"SRF":-0.5},"spot_haggle_discount":0.2,"restoration_method":"edge_burnish","max_recovery":1.0,"altered_risk_base":0.12,"counterfeit_flag":false,"knowledge_tip":"早年全息箔层在裁切时翻起露出银边，斜光下一圈泛白，轻柔边缘压实可大幅改善观感。"},{"defect_id":"corner_ding","category":"physical_wear","name_cn":"四角磕碰起毛","detected_by":["loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":-2.0,"EDG":-0.5,"SRF":0},"spot_haggle_discount":0.25,"restoration_method":"edge_burnish","max_recovery":1.5,"altered_risk_base":0.12,"counterfeit_flag":false,"knowledge_tip":"四角是评级最严苛的维度之一，轻度翻翘可用微距压角复原，缺肉则永久扣分。"},{"defect_id":"crease_shallow","category":"physical_wear","name_cn":"浅层微折痕（未破纸）","detected_by":["raking_light"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":-0.5,"SRF":-3.0},"spot_haggle_discount":0.4,"restoration_method":"humidity_press","max_recovery":2.5,"altered_risk_base":0.1,"counterfeit_flag":false,"knowledge_tip":"评级大杀器：哪怕细如发丝的折痕也会把卡直接砸到 6 分！恒温加湿热压是逆袭神技。"},{"defect_id":"crease_spine","category":"physical_wear","name_cn":"双开折页中脊折裂","detected_by":["raking_light","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":-1.5,"SRF":-2.0},"spot_haggle_discount":0.35,"restoration_method":"humidity_press","max_recovery":2.0,"altered_risk_base":0.15,"counterfeit_flag":false,"knowledge_tip":"双开 Booklet 折页卡中轴最易受力开裂，低温长压可有效抚平折脊张力。"},{"defect_id":"dent_nail","category":"physical_wear","name_cn":"卡面指甲暗压痕（Dent）","detected_by":["raking_light"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":-2.5},"spot_haggle_discount":0.3,"restoration_method":"humidity_press","max_recovery":2.0,"altered_risk_base":0.08,"counterfeit_flag":false,"knowledge_tip":"正面完全看不出，必须用斜光灯 30° 侧扫才能现形，热压回弹后立升 2 分。"},{"defect_id":"micro_scratch","category":"physical_wear","name_cn":"全息膜细划痕","detected_by":["raking_light","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":-1.5},"spot_haggle_discount":0.2,"restoration_method":"acrylic_micro_polish","max_recovery":1.0,"altered_risk_base":0.16,"counterfeit_flag":false,"knowledge_tip":"全息闪膜极脆弱，超细抛光剂可淡化浅划痕，但擦过头会磨掉闪膜光泽导致判伪。"},{"defect_id":"print_line","category":"factory_flaw","name_cn":"原厂滚轴打印线（Print Line）","detected_by":["raking_light"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":-1.0},"spot_haggle_discount":0.18,"restoration_method":"none_permanent","max_recovery":0.0,"altered_risk_base":0.0,"counterfeit_flag":false,"knowledge_tip":"1999年星云闪常见原厂出厂通病，属于印刷层物理缺陷，无法修复——收卡时必须先压价！"},{"defect_id":"off_center","category":"factory_flaw","name_cn":"严重裁切偏框（>60/40）","detected_by":["centering_ruler"],"subgrade_penalty":{"CTR":-2.0,"CRN":0,"EDG":0,"SRF":0},"spot_haggle_discount":0.35,"restoration_method":"none_permanent","max_recovery":0.0,"altered_risk_base":0.0,"counterfeit_flag":false,"knowledge_tip":"居中度完全天生注定，无法后天修复。超过 55/45 基本无缘满十，千万别按 10 分潜力价买！"},{"defect_id":"inked_edge","category":"tampering","name_cn":"人工蓝笔补边（Inked）","detected_by":["uv_365nm","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":-3.0,"EDG":-4.0,"SRF":0},"spot_haggle_discount":0.65,"restoration_method":"none_altered","max_recovery":0.0,"altered_risk_base":1.0,"counterfeit_flag":false,"knowledge_tip":"奸商用记号笔涂盖白边冒充高品相，365nm 紫光灯下会呈死黑吸光块，送评直接判定 Altered！"},{"defect_id":"reprint_spoof","category":"fraud_claim","name_cn":"复刻冒充初版（卡背色差）","detected_by":["swatch_card","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":0},"spot_haggle_discount":0.7,"restoration_method":"none_reclassify","max_recovery":0.0,"altered_risk_base":0.0,"counterfeit_flag":false,"knowledge_tip":"卡是真的，但不是1996初版！比色卡贴背立见色差，识破后按20周年复刻价低收即可。"},{"defect_id":"resealed_pack_origin","category":"fraud_claim","name_cn":"热风枪重封卡包（Resealed）","detected_by":["uv_365nm","scale_001g","loupe_40x"],"subgrade_penalty":{"CTR":0,"CRN":0,"EDG":0,"SRF":0},"spot_haggle_discount":0.9,"restoration_method":"reject_and_report","max_recovery":0.0,"altered_risk_base":0.0,"counterfeit_flag":true,"knowledge_tip":"奸商抽走高罕闪卡后用热熔胶重新封口！紫外灯照锯齿封边会亮出不规则荧光胶迹。"},{"defect_id":"no_black_core","category":"counterfeit","name_cn":"无黑芯透光假卡","detected_by":["black_core_light","uv_365nm"],"subgrade_penalty":{"CTR":-10,"CRN":-10,"EDG":-10,"SRF":-10},"spot_haggle_discount":1.0,"restoration_method":"reject_and_report","max_recovery":0.0,"altered_risk_base":1.0,"counterfeit_flag":true,"knowledge_tip":"正版三层卡纸中间含防透黑芯层；劣质单层白纸假卡放上透光台直接透亮看见背面图案！"},{"defect_id":"blurry_rosette","category":"counterfeit","name_cn":"喷墨糊网点假卡（无玫瑰网点）","detected_by":["loupe_40x"],"subgrade_penalty":{"CTR":-10,"CRN":-10,"EDG":-10,"SRF":-10},"spot_haggle_discount":1.0,"restoration_method":"reject_and_report","max_recovery":0.0,"altered_risk_base":1.0,"counterfeit_flag":true,"knowledge_tip":"40x 放大镜下正版印刷呈规则 CMYK 玫瑰花网点且黑字独立锐利；复印假卡文字发毛混色。"},{"defect_id":"wrong_weight_plastic","category":"counterfeit","name_cn":"塑料冷烫超重/过轻假卡","detected_by":["scale_001g","uv_365nm"],"subgrade_penalty":{"CTR":-10,"CRN":-10,"EDG":-10,"SRF":-10},"spot_haggle_discount":1.0,"restoration_method":"reject_and_report","max_recovery":0.0,"altered_risk_base":1.0,"counterfeit_flag":true,"knowledge_tip":"金属厚卡与古董闪卡克重极稳定（误差 ±0.05g），塑料假卡一上 0.01g 电子秤立刻偏差超过 0.4g！"}]},"blueprints":{"schema_version":"1.0.0","notes":"首批 12 款卡砖封装蓝图配置（对标《像素宝石铺》切形与引航蓝图），支持主题美学共鸣溢价与 3D 像素砖 Shader 参数映射。","blueprints":[{"blueprint_id":"SLAB-001","name_cn":"经典透明亚克力标准砖","name_en":"Classic Clear Acrylic","tier":"standard","source":"default_unlocked","resonance_tag":"any","resonance_bonus":1.0,"bgm_track":"bgm_day_lofi_01","rhythm_bpm":96,"shader_preset":{"border_hex":"#E8EEF2","caustic_intensity":0.75,"frame_style":"clean_bevel"}},{"blueprint_id":"SLAB-002","name_cn":"熔岩金纹防 UV 砖","name_en":"Molten Gold Trim","tier":"standard","source":"shop_tier_1","cost":600,"resonance_tag":"ember","resonance_bonus":1.15,"bgm_track":"bgm_ember_groove","rhythm_bpm":108,"shader_preset":{"border_hex":"#D94E2A","caustic_intensity":0.9,"frame_style":"lava_filigree"}},{"blueprint_id":"SLAB-003","name_cn":"深海丝绒蓝光砖","name_en":"Abyssal Velvet Blue","tier":"standard","source":"shop_tier_1","cost":600,"resonance_tag":"tide","resonance_bonus":1.15,"bgm_track":"bgm_tide_chill","rhythm_bpm":92,"shader_preset":{"border_hex":"#2274C4","caustic_intensity":0.9,"frame_style":"wave_etch"}},{"blueprint_id":"SLAB-004","name_cn":"翡翠藤蔓博物馆砖","name_en":"Verdant Vine Museum","tier":"standard","source":"shop_tier_2","cost":1500,"resonance_tag":"verdant","resonance_bonus":1.15,"bgm_track":"bgm_forest_waltz","rhythm_bpm":100,"shader_preset":{"border_hex":"#2E9A61","caustic_intensity":0.88,"frame_style":"leaf_corner"}},{"blueprint_id":"SLAB-005","name_cn":"星轨紫晶棱镜砖","name_en":"Astral Amethyst Prism","tier":"standard","source":"shop_tier_2","cost":1800,"resonance_tag":"astral","resonance_bonus":1.18,"bgm_track":"bgm_astral_synth","rhythm_bpm":112,"shader_preset":{"border_hex":"#7D44CC","caustic_intensity":1.0,"frame_style":"star_compass"}},{"blueprint_id":"SLAB-006","name_cn":"1996 复古羊皮纸怀旧框","name_en":"1996 Vintage Parchment","tier":"rare","source":"shop_tier_2","cost":3200,"resonance_tag":"era_1","resonance_bonus":1.22,"bgm_track":"bgm_retro_96_chiptune","rhythm_bpm":104,"shader_preset":{"border_hex":"#D8B982","caustic_intensity":0.85,"frame_style":"vintage_serif"}},{"blueprint_id":"SLAB-007","name_cn":"130pt 锻铜厚卡铠甲砖","name_en":"130pt Forged Relic Vault","tier":"rare","source":"shop_tier_3","cost":8500,"resonance_tag":"130pt_relic","resonance_bonus":1.25,"bgm_track":"bgm_forge_beat","rhythm_bpm":116,"shader_preset":{"border_hex":"#B6733D","caustic_intensity":0.95,"frame_style":"thick_rivets"}},{"blueprint_id":"SLAB-008","name_cn":"双开折页全景画廊砖","name_en":"Panoramic Booklet Gallery","tier":"rare","source":"shop_tier_4","cost":25000,"resonance_tag":"booklet_double","resonance_bonus":1.28,"bgm_track":"bgm_gallery_suite","rhythm_bpm":98,"shader_preset":{"border_hex":"#2B303A","caustic_intensity":1.05,"frame_style":"wide_hinge"}},{"blueprint_id":"SLAB-009","name_cn":"浮世绘金箔传世砖","name_en":"Ukiyo-e Gold Leaf Legacy","tier":"legacy_gacha","source":"stardust_pool_permanent","signature_card_id":"AC99-010","signature_obtain_hint":"星尘常驻池抽取 / 满120抽保底兑换；本命卡《星穹炎皇》出没于2档以上1999古龙卡包与周六拍卖","resonance_tag":"ember","resonance_bonus":1.3,"bgm_track":"bgm_ukiyo_shamisen_pixel","rhythm_bpm":114,"shader_preset":{"border_hex":"#F5C242","caustic_intensity":1.15,"frame_style":"gold_cloud_wave"}},{"blueprint_id":"SLAB-010","name_cn":"哥特玫瑰彩窗砖","name_en":"Gothic Rose Stained-Glass","tier":"legacy_gacha","source":"stardust_pool_permanent","signature_card_id":"AC08-018","signature_obtain_hint":"星尘常驻池抽取 / 保底兑换；本命卡《星界双子神官》出没于3档星界圣殿卡包","resonance_tag":"astral","resonance_bonus":1.3,"bgm_track":"bgm_cathedral_organ_8bit","rhythm_bpm":102,"shader_preset":{"border_hex":"#5E2B97","caustic_intensity":1.2,"frame_style":"stained_glass_arch"}},{"blueprint_id":"SLAB-011","name_cn":"古卷水墨签绘专砖","name_en":"Ink-Wash Scroll Autograph","tier":"legacy_gacha","source":"npc_chen_story_reward","signature_card_id":"ACG-029","signature_obtain_hint":"完成原画师陈老爷子好感剧情线解锁蓝图；本命卡《陈墨白亲签样卡》为剧情专属传承孤品","resonance_tag":"autograph_slab","resonance_bonus":1.35,"bgm_track":"bgm_ink_guzheng_lofi","rhythm_bpm":88,"shader_preset":{"border_hex":"#33373D","caustic_intensity":1.1,"frame_style":"scroll_seal"}},{"blueprint_id":"SLAB-012","name_cn":"黑金神域·PRISTINE 尊享砖","name_en":"Obsidian Gold Pristine Vault","tier":"legacy_gacha","source":"achievement_first_bl10","signature_card_id":"ACG-030","signature_obtain_hint":"达成首个「黑金满十 PRISTINE 10」成就免费解锁；与 1/1 创世原初之戒触发终极共鸣","resonance_tag":"GRAIL","resonance_bonus":1.4,"bgm_track":"bgm_primeval_finale","rhythm_bpm":120,"shader_preset":{"border_hex":"#16161A","caustic_intensity":1.35,"frame_style":"obsidian_gold_prism"}}]},"economy":{"schema_version":"1.0.1","notes":"《像素卡砖铺》校准版核心经济与数值平衡配置表（经 Python 仿真校验：重包称重准确率约 90.7%，盲撕微亏、称重+修评稳健正收益）。","grade_multipliers":{"Altered":0.3,"6.0":0.8,"6.5":0.9,"7.0":1.0,"7.5":1.2,"8.0":1.6,"8.5":2.2,"9.0":3.5,"9.5":6.5,"10.0":15.0,"BL-10":45.0},"pop_multipliers":{"pop_1":1.8,"pop_2_to_5":1.35,"pop_6_to_20":1.15,"pop_gt_20":1.0},"shop_tiers":[{"tier":1,"name_cn":"巷口旧卡摊","upgrade_cost":0,"rep_required":0,"daily_visitors":6,"unlocked_eras":[1,2],"apprentice_slots":0,"display_wall_slots":3,"order_premium_mult":1.25,"target_day_range":"Day 1 - 6","expected_daily_net_profit":2400},{"tier":2,"name_cn":"海滨街角卡屋","upgrade_cost":12000,"rep_required":120,"daily_visitors":7,"unlocked_eras":[1,2,3,5],"apprentice_slots":0,"display_wall_slots":6,"order_premium_mult":1.35,"target_day_range":"Day 7 - 16","expected_daily_net_profit":18000},{"tier":3,"name_cn":"专业修复评级工坊","upgrade_cost":150000,"rep_required":500,"daily_visitors":8,"unlocked_eras":[1,2,3,4,5],"apprentice_slots":1,"display_wall_slots":12,"order_premium_mult":1.5,"target_day_range":"Day 17 - 30","expected_daily_net_profit":160000},{"tier":4,"name_cn":"都市卡牌旗舰店","upgrade_cost":2200000,"rep_required":1800,"daily_visitors":9,"unlocked_eras":[1,2,3,4,5,6],"apprentice_slots":2,"display_wall_slots":20,"order_premium_mult":1.65,"target_day_range":"Day 31 - 45","expected_daily_net_profit":1800000},{"tier":5,"name_cn":"秘境殿堂博物馆","upgrade_cost":35000000,"rep_required":5000,"daily_visitors":10,"unlocked_eras":[1,2,3,4,5,6],"apprentice_slots":3,"display_wall_slots":36,"order_premium_mult":1.85,"target_day_range":"Day 46+","expected_daily_net_profit":25000000}],"sealed_packs":[{"pack_id":"PACK-GEN96","name_cn":"1996《创世初版》密封补充包","unlock_tier":1,"wholesale_price":4200,"cards_per_pack":5,"light_weight_mean_g":20.65,"heavy_weight_mean_g":21.02,"weight_noise_std_g":0.14,"heavy_pack_rate":0.32,"light_pull_table":{"C":0.55,"R":0.37,"H":0.08},"heavy_pull_table":{"R":0.3495,"H":0.65,"GRAIL_MISPRINT":0.0005}},{"pack_id":"PACK-WYR99","name_cn":"1999《古龙觉醒》星云闪盲包","unlock_tier":2,"wholesale_price":6800,"cards_per_pack":5,"light_weight_mean_g":20.8,"heavy_weight_mean_g":21.18,"weight_noise_std_g":0.14,"heavy_pack_rate":0.34,"light_pull_table":{"RH":0.88,"H":0.12},"heavy_pull_table":{"RH":0.3,"H":0.7}},{"pack_id":"PACK-PRZ24-CASE","name_cn":"2024《万象终章》周四公盘密封整箱（12盒）","unlock_tier":4,"wholesale_price":1800000,"cards_per_pack":12,"light_weight_mean_g":2450.0,"heavy_weight_mean_g":2472.0,"weight_noise_std_g":8.0,"heavy_pack_rate":0.4,"light_pull_table":{"SAR":0.55,"CI":0.3,"GS":0.15},"heavy_pull_table":{"CI":0.25,"GS":0.38,"PR":0.365,"GRAIL_1OF1":0.005}}],"workshop_upgrades":[{"item_id":"FURN-01","name_cn":"无酸防静电实木垫","unlock_tier":1,"cost":1200,"rhythm_gold_line_bonus_pct":10,"slider_zone_bonus_pct":12,"altered_risk_reduction_pct":0},{"item_id":"FURN-02","name_cn":"复古黄铜节拍挂钟","unlock_tier":1,"cost":2800,"rhythm_perfect_ms_bonus":18,"slider_speed_slow_pct":10,"altered_risk_reduction_pct":0},{"item_id":"FURN-03","name_cn":"恒温微湿热压机 Pro","unlock_tier":2,"cost":16000,"rhythm_gold_line_bonus_pct":18,"slider_zone_bonus_pct":18,"altered_risk_reduction_pct":25},{"item_id":"FURN-04","name_cn":"层流无尘防静电操作罩","unlock_tier":3,"cost":95000,"rhythm_perfect_ms_bonus":25,"slider_speed_slow_pct":18,"altered_risk_reduction_pct":35},{"item_id":"FURN-05","name_cn":"激光全息居中封装仪","unlock_tier":4,"cost":850000,"rhythm_gold_line_bonus_pct":28,"slider_zone_bonus_pct":25,"altered_risk_reduction_pct":45}],"market_ticker_events":[{"event_id":"MKT-01","headline":"世锦赛冠军卡组登顶：潮汐秘术系全线市价 +40%","filter_key":"faction","filter_val":"tide","mult":1.4},{"event_id":"MKT-02","headline":"经典动画《秘境纪元》宣布4K重制：1996创世初版暴涨 +55%","filter_key":"era","filter_val":1,"mult":1.55},{"event_id":"MKT-03","headline":"高仿2016金卡流窜警告：真品24K金边卡溢价 +30%","filter_key":"rarity","filter_val":"GS","mult":1.3},{"event_id":"MKT-04","headline":"海外纪录片引爆炎龙怀旧潮：炎狱龙裔市价 +35%","filter_key":"faction","filter_val":"ember","mult":1.35},{"event_id":"MKT-05","headline":"卡展装裱大赛开幕：所有130pt厚卡与双开折页砖 +45%","filter_key":"slab_form","filter_val":"130pt_relic","mult":1.45},{"event_id":"MKT-06","headline":"翡翠森灵新扩展预告公布：翡翠系老闪回调 -15%（囤货良机）","filter_key":"faction","filter_val":"verdant","mult":0.85}]},"dialogues":{"schema_version":"1.0.0","notes":"首章 Day 1-3 新手引导与核心 NPC 剧情事件（反 AI 味规范审校版，所有 ui_tip <= 25 字），兼容 Godot 4 与 TapTap制造 Lua 5.4。","npcs":{"xiaoli":{"name_cn":"小栗","role":"镇上小学生","accent_hex":"#E07A5F","gift_card_id":"AC96-001"},"linwei":{"name_cn":"林薇","role":"二手卡贩子","accent_hex":"#81B29A","gift_card_id":"AC96-004"},"zhouming":{"name_cn":"周明","role":"38岁程序员","accent_hex":"#6D83A3","gift_card_id":"AC96-002"},"laowu":{"name_cn":"老吴","role":"古董包行商","accent_hex":"#C89B3C","gift_card_id":"AC96-002"},"chen":{"name_cn":"陈老爷子","role":"退休初代原画师","accent_hex":"#7D9A6B","gift_card_id":"ACG-029"},"akai":{"name_cn":"阿凯","role":"地区牌手","accent_hex":"#E05A47","gift_card_id":"AC96-005"},"subai":{"name_cn":"苏白","role":"拍卖行鉴赏家","accent_hex":"#4E68A8","gift_card_id":"ACG-027"}},"events":[{"event_id":"day1_intro","day":1,"npc_id":"xiaoli","title":"卷帘门拉起的第一单","ui_tip":"点击今日客牌，先用侧光清灰再封装评级。","lines":[{"speaker":"旁白","text":"潮汐镇南街 14 号。盘下这间老杂货铺花了全部积蓄，手里还剩 4,500 金币。"},{"speaker":"小栗","text":"老板，这儿是不是能修卡片？"},{"speaker":"小栗","text":"我翻出我爸抽屉里的《小火炭》，糊了一层灰。我哥住院呢，我想弄干净了送他。"},{"speaker":"小栗","text":"我只有……三十八块五。够不够？"}],"choices":[{"label":"三十块就行，剩下买橘子带给你哥","affinity":15,"rep":10,"gold_delta":30},{"label":"开业第一单，免费替你修好封装","affinity":25,"rep":18,"gold_delta":0}]},{"event_id":"day1_linwei","day":1,"npc_id":"linwei","title":"蓝笔补边的试探","ui_tip":"用365nm紫外灯扫卡边，发黑处就是补色。","lines":[{"speaker":"林薇","text":"新老板？听说你收老卡。"},{"speaker":"林薇","text":"1996 初版《深渊海皇》，四边干净得跟刚拆包一样，一口价 2,200。"},{"speaker":"旁白","text":"她说话时把左手指尖轻轻搭在卡边。打开工具箱买盏紫外灯，照一下就见分晓。"}],"choices":[{"label":"记下线索，去柜台会会她","affinity":10,"rep":5,"gold_delta":0}]},{"event_id":"day2_zhouming","day":2,"npc_id":"zhouming","title":"铅笔字「明」的烈焰龙","ui_tip":"留意旧货箱与退坑老卡册，藏着支线旧物。","lines":[{"speaker":"周明","text":"老板，打扰一下。我不是来卖卡的，想留个寻卡委托。"},{"speaker":"周明","text":"1996 年那版《熔核烈焰龙》。折过、浸过水都没关系——只要背面左下角有用 2B 铅笔写的「明」字。"},{"speaker":"周明","text":"高三模拟考砸了，我妈把床底下两鞋盒卡论斤卖给了收废品的。我就怕跟同学搞混，写了名。"}],"choices":[{"label":"我替你留意着，找到第一时间留给你","affinity":20,"rep":10,"gold_delta":0},{"label":"实在找不到，也能先帮留张干净初版","affinity":12,"rep":5,"gold_delta":0}]},{"event_id":"day2_laowu","day":2,"npc_id":"laowu","title":"重包与热风枪","ui_tip":"先照紫光灯查封口胶痕，再上0.01g秤挑重包。","lines":[{"speaker":"老吴","text":"正经仓库压箱底翻出来的 1996 初版原封包！三包都没动过封口，任挑！"},{"speaker":"旁白","text":"行家都懂两步规矩：紫外灯照锯齿封口防重封，精密秤挑偏重 0.35 克以上的重包。"}],"choices":[{"label":"明白，这就去挑包","affinity":10,"rep":5,"gold_delta":0}]},{"event_id":"day3_chen","day":3,"npc_id":"chen","title":"1995 年的校色样卡","ui_tip":"提升好感可解锁《古卷水墨签绘砖》蓝图。","lines":[{"speaker":"陈老爷子","text":"小伙子，你这儿的防静电砖，能装下比普通卡宽两毫米的纸片吗？"},{"speaker":"陈老爷子","text":"95 年秋天印厂试机，我蹲机器边盯着打出来的第一版色标。放家里三十年，海风潮，有点卷了。"},{"speaker":"陈老爷子","text":"等你哪天把二楼腾出来办画展，我把抽屉里那几张手稿也借你挂两天。"}],"choices":[{"label":"二楼展厅给您留着，一定好好办","affinity":25,"rep":15,"gold_delta":0,"unlock_blueprint":"SLAB-011"},{"label":"先帮您免费压平除潮","affinity":20,"rep":12,"gold_delta":0}]},{"event_id":"day3_subai","day":3,"npc_id":"subai","title":"金色大厅的邀请函","ui_tip":"拍卖厅右上角可切 1x/2x/4x 倍速或跳落槌。","lines":[{"speaker":"苏白","text":"侧光干净，热压没伤到 96 年的原厂纸纹。手艺不错。"},{"speaker":"苏白","text":"周六晚场的金色大厅，我替你留了一个送拍席和一个买家牌。"},{"speaker":"苏白","text":"顺便一提——本周压轴拍品，是一张 1996 年漏印品红通道的错色龙卡。"}],"choices":[{"label":"收下烫金邀请函，周六见","affinity":15,"rep":20,"gold_delta":0,"stardust":1}]},{"event_id":"day4_akai","day":4,"npc_id":"akai","title":"地区赛冠军的厚卡委托","ui_tip":"工坊选130pt厚卡蓝图，防压损拿高分。","lines":[{"speaker":"阿凯","text":"老板！我刚在邻市地区赛打进四强，抱回一块带球衣裁片的 130pt 纪念厚卡！"},{"speaker":"阿凯","text":"普通卡套根本塞不下，硬塞还怕把四角挤塌。你这儿能配厚卡磁吸砖吗？"},{"speaker":"旁白","text":"厚卡最怕压边爆白。在工坊选好深槽蓝图，再把「手稳防爆」点上一级，准保万无一失。"}],"choices":[{"label":"包在我身上，给你留定制厚卡档位","affinity":20,"rep":15,"gold_delta":800},{"label":"先免费帮你做一次四角防潮定型","affinity":30,"rep":22,"gold_delta":0,"stardust":1}]},{"event_id":"day5_linwei_fake","day":5,"npc_id":"linwei","title":"网点镜下的高仿风波","ui_tip":"用网点镜查四色印刷，防高仿黑心卡。","lines":[{"speaker":"林薇","text":"别紧张，今天不是来坑你的。外地来了批号称 1999 漩涡全息的假货，差点连我都打眼。"},{"speaker":"林薇","text":"那批假卡用数码喷墨压的，正面光看挺唬人，但 40 倍镜下看不到胶印玫瑰网点，卡芯也透蓝光。"},{"speaker":"林薇","text":"把这条行规记好了，以后镇上收高价货，咱俩互相通个气。"}],"choices":[{"label":"谢了，这杯热茶算我请你的","affinity":25,"rep":18,"gold_delta":0,"stardust":1},{"label":"行，以后假卡档案咱俩共享","affinity":20,"rep":25,"gold_delta":500}]},{"event_id":"day6_subai_grail","day":6,"npc_id":"subai","title":"周六夜场的错色苍焰","ui_tip":"先定心理上限，再用跳落槌防冲动溢价。","lines":[{"speaker":"苏白","text":"今晚金色大厅座无虚席，那张 1996 漏印品红的错色龙卡就在第三号压轴位。"},{"speaker":"苏白","text":"提醒一句：前排几位藏家带足了预算。要是手头紧，不妨先把自家高分满十砖送拍回笼现金。"},{"speaker":"旁白","text":"点击拍卖厅「心理上限」设好止损线，也能随时把仓库珍藏挂上寄售台。"}],"choices":[{"label":"稳扎稳打，看准价位再举牌","affinity":20,"rep":20,"gold_delta":0,"stardust":1},{"label":"今晚我就把镇店砖送上台试试水","affinity":25,"rep":28,"gold_delta":1200}]},{"event_id":"day7_chen_museum","day":7,"npc_id":"chen","title":"二楼展厅亮灯的夜晚","ui_tip":"去二楼博物馆布展6张镇店砖收门票。","lines":[{"speaker":"陈老爷子","text":"小伙子，一晃开店整整七天了。昨晚路过南街，看见你二楼的射灯亮得跟画廊一样。"},{"speaker":"陈老爷子","text":"我把当年压箱底的《星轨悬浮折射框》图纸抄给你。以后卡砖不只是买卖，也是给老物件留个家。"},{"speaker":"旁白","text":"二楼博物馆已全面迎客！挑 6 张契合当季特展的评级砖摆上展台，每天打烊都能稳收门票。"}],"choices":[{"label":"接过图纸，请老爷子剪彩开馆","affinity":30,"rep":40,"gold_delta":2000,"stardust":2,"unlock_blueprint":"SLAB-010"}]}]}};
+const SPRITES = {"cards":{"AC03-014":"data:image/png;base64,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","AC03-015":"data:image/png;base64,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","AC03-016":"data:image/png;base64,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","AC03-017":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAFx0lEQVR4nO2dz2scZRjHv7tWqEUwiJcED6GHEkIrqZRloSJpCOlgpcQ0hzIHsR60hBJE8NI/wJNIEQnVg/UUe4gxB5UwlBpKD8tSpIiEZSkhlLJJ022aQoniYfUQd5ntzsz7vLM77/NO5vmEgfnx7szzvN95nuedmc1sbuVO9V8IbOS5Dcg6B5ozH7z7FqcdmeP7n28D8AkAAKOvf8ViTNZYeTDbmpcUxMyBoJXrA8ut+Z3Vm8aM2Y/0DY+15gdrTsf2QAEAYGH+GqbdCxjIzyRjWUbYRaXVl0GEpqCwDwj6RPVlYATsrN5snfm1xtfJWJURBiqXAAC1xhzQp5GC/Py6XGnNF4qHW/Pl0lq39u1r3nGGlG1IAjQpFA9jplhuWxYRuoMswPOdDwAzxXKHCNMTatVtZcGrqBv1GLkOYEYEYIYsQLm0hrlSoW3dXKkgNaBLtIpwubSmHAVx5NE0oyUAIEPPXkMSgDKeFeKhFGAgf8mEHZlFKcCVW7OqJkIEn7wd/YyFlIKKRwrqRkIHpWpZ2YYkQA65ro0RgiEKINdrSUETICcCJIWkIGYkAphhrwFDA6uJ7ZtKpTbMdmwrImB5fiLR/UfhuB5rhJOOnEvwr7pxDI7rJe1nII7robpxLDHfKFgRAXFYWvyxY93k1Dnt/XD7RoyAfKLTvc3jWlEQ1PlR64NwXA/3No8n6hcFKwTQKfKqTtYRwQafaALkcolPaw9PKKOA2rmqdo7rYe3hicR9omBNBKjOGJ0zm9Ke258mxAjIG5nWt4qJj4gc18P6VtGIPxTYL8Q4sMkfa2pAc7r/6GRiUeC4Hu4/OmnMFwqZiwDbfCEJkLfgQmxy6pxWIQ67KLPBFz/styKC/mr10cA0RL3SDWrnuB5q9VGjflCwahREGUGoRIjabosPfqy6DvBPm4/HQ4txWCeHrXdcD5uPx437QCG1RVj3xpuNPgAWDkP909b26a6HpI7rYWv7NIv9FFIbATrYbL/1zwPqT87AcX+J9dTMcT3Un5wB8WRkYd9HgO22W10DmtP2zlntWuC4HrZ3zrLaTSFVEdAUISod+YWyxe4orK8BTXaeTvmWnpHa2Zz7m6QqAiikyVaAHAEpOJX+J022AhIB7IgAzKSmCFNJk63APvx6eppsBVL0RIxKmmwFpAawI8NQZiQCmJFREDMSAcxYVwPyL11VtnHc8G0vHFIfo/HXRQ2LksXKCPht5fPE9n1q9LJVUWKlAEljkz/WFWETvyZhU6G27laEEQEsul1hXQSYwCZ/rKwBp0YvJ7p/qQERvPjPZ8kfxJ4MZF8NyBrWRUDWINeApZ9+D9w2+d6bPTUoa2g9kBkcb38J3fqNQuoegNgGSYArt2aB+vsAgI27k+gfWWrfJsRGKUDzvZeLi3vL/SNLbSKo3ospRBMrf/gjQOgOrZd3r9+QF7j2GqUAzw5+CwCYCLsHfzB4dCTs8fLfH0VuJ0XA9cU/emJM1jg/9YayjYwhmREBmNH+BY24vLJtz3NYKk9fVT+f7haJAGZiRcDFD/V/ffuHL44CAL758m6cQxrl409HjB2LLQKOHnnN6nWmkBTETKwUdPW72/ofSmERNoFEADMiADMiADPGh6FpQsfPWHUREgHsiADMyDA0grhpRQeJAGZEAGZkFBRBlJ+9Sk8SAcyIAMzIKCgCGQVlABGAGRkFMSMRwIwIwAzbKOjPar2jiU3rTGHsi1lNTH7lIw1ICmLGWASY+JpfGpEIYMbYdYAuJm4D2IDxIpwm+hvnW/Mb+evayxQkBTFj7jpACERSUATPpxHdZQqSgpgRAZghpSDKv1sK8VAKoPpHY6E7AgXoGx7DLioAgEOVIaMG7Td2h/b6sQ9jQK1ze2gNWJi/lphRWSOqL0NT0LR7AQBQa8z13qIM0YexVl8GESjAYM3x7cEJaiJQCUg7fmQYykxbBKw8kNePmSa3cqdq4nXNQgiSgpj5Dx9GbDKV9r1TAAAAAElFTkSuQmCC","AC08-018":"data:image/png;base64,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","AC08-019":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAGoklEQVR4nO2dz28TVxDHx1UaTIEo5KcTHEgxqiJITHpJaeVGCKU95FBx4NQLbpRDK7UXTv0TOHGq1B5Q6h56QIpQVKRUaiOEIqutQEjBcGglKJHiJG5+OMYJjjGR2kOy7v6w95fn7Tx75yOt8HOevfNm9vtm3lvbBE6/c+FfYMh4g9oAv8MBIIYDQEyT/ol8S47ADP/Qkm/VtA0BgIBHljAAUCEAgQBHwEtMFbD47fsemtK49H/xe9W/WSrg7fHkM3yT/MPz2VjEbFZxnAOa93IR5XGpqZWDYwcTnzrKAc17uUjbjUvldvba3QgHwRoUBeidDwDQduOSIQh/3v8mYnhxnTAw8qWYiwlLAYw7UHMA4wInCoAq0So1tT7LXrurzwGeJ+Izn0xa9nn6000PLHGAEwWYzUBKENRtfR8R8+heqFg+ZzAWtuyvDlJTJkheJJj51FIBz2djZklVaMLtm5gDAKPTi8l01dcEY2FN/2IyHQEAWJoaE2GiPUwiENDfkCn2FoTbY4diLlfV8ZenrlR93czENABUDlqwtRXXSBcEV97StI0BOEEfgOJWTn8VA4C54/VUCkQxmYbg8VYcI10SXLYIwKvwrqcG6dnNbhmc5sTxemYmpg3vd7jteE021sKh9GFN23hDJkB3YDsfYF816pwRjIVhN7tFN04dhgAEAgGSY3cT3/kKFYOwuUUyTssAUFwVhY2srfISk2AsDIWNrHwKgEDA06OwbnQ+5tWvoFcBwEEQ1rPejlmHo4UYFi//2dS09dODaPSBKKz9b8+R7nbh51djqIJeny4JOdHLzEb5cSgerdovk0ihX/1qZiamLc+vcCTUgX7+N/9u1rQ9UcDO6obpoGVCbWcmkYKjPfhBUGN7M84NOyvrAGB+xctMKB4tK+Job6eQcwhTwPbyet06Xo0yhkwiBcdO4AdBSBXUKM5XE4pHYXt53YMqyJPh1C/Y/kFfiOXTaw139SuE4lHIp9fkXYjll2p3figeLe9kYmNVgtohFI9CfmmtvhdijQCWn3CTMBIiVIBx9WtA8lGF3VB3x4vFTMPO/XpC8Si8WMygXKN4ChAwSCwVoF/9CjIpQAQYQRDmfMDxk9CtCAzUQXBzT1jotIjgq7qoghQn2gmEJ44/wI2v9N8Jll4BpevJ8uO2g3/nx6eq9lf6qF/X/HVMgGXg0lfaENTFZ0PHBntdv3buyQqiJToQfIV2U759IKy5mdHIZBIpaB8Iu/KTHty9IGRK15M1Xf0A++pRT0doIPmId0NdguUn1K2IjrN9DT8NZRIp6Djbh7ZgQi9DO8/tB0FEGTj66+ea9vxH39n6GxaZRAo6z/Whvqf0Zah0IPsHbStCfXQNnax5KsJIwAoYiTiTSEHX0MmafaNHmAK6oqfKQajnXVJlDF3RU0LeX+hCrOv8vtFYOcFsXhc15ytjEIUnX1PtHu7XTEl2PpnWVrWHe+woUm1n93C/ACu0eLYV0f1uf/mxWX5Q+r3+Gb+cVd7bzvm9wvDZ0GDskKcGVKI0+wgtAauZe7ICzePn0d/XCcXkK027LjbjUJFsfL77qQLZxscKIMZ3m3GyjY/8K0r6o3hnQUgCBthfERfvLNCOUYf/piAAqcbouyQMINcYWQHEsAKIkeKL2spRuP1QWAJWGBvshcLth3Tj1OFLBQDIM05/5gAAacbJCiCGFUCMND9Xs3PrgfAErDA22As7tx6QjFOPfxUAIMVYpfpYitAP0lZCgjwgzW5oy6fvEZ2ZFttT0G+fHav4/Affb2Pa4zsclaH9Y/c17cW5EWnKuXrF/lbEAasLl+3150PMVkTP8AysLlyGnuEZW/0Zc1yVoYrz7fZnquNIAYtzI4bnWAG1YVsBH/5Y5Tel2f81IdVCzI/UxRe1GxlWADGsAGJYAcRIsxnnV/x9P0ACLBdiP3w86pkxjcjVX+ZN/25LAaNXbj7GMshPzE9PDlnNKJyERWPhTy5DBWPlT1aAaFgBtAhRwB/3pobcGiQ7Fy5O4BYcrABaOAdQI0IB6DJtYFgB1DhVAO8FIeNUAex/XKz8yWVojVjmQy5DaeEkTA2XobSwAqjhHEALK4AaEQuxRihDPctjjhdirABUrPzJWxGiEaEALkPtwwqghjfjaBGyGecXVu+dKVd7PRefPnbaBgBeiFHDCzFqOAm7pzyNuGwDAC/EqOEylBoMBcxPT9b93g8VNSvgq78eYdrjPzgHyA3nAGJYAcSwAogx/DdWjLcYf7KM8RQOADEcAGL+A83B2e4vHd8AAAAAAElFTkSuQmCC","AC08-020":"data:image/png;base64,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","AC08-021":"data:image/png;base64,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","AC16-022":"data:image/png;base64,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","AC16-023":"data:image/png;base64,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","AC16-024":"data:image/png;base64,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","AC24-025":"data:image/png;base64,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","AC24-026":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAEhUlEQVR4nO2dzUsVURjGz4i4iDKpCG0h5g0RSnAlERIiLiKoXPQHmEht2rVq0ap1O1cR5h/gwlpICxORiHAVqOAi9eIiNxFmHwuRbFHXvPN9Zs55nzN3nh8MOHPvzJzzPvc9zztn7ly99vM9h4rAaEI3oOxQADAUAEyzf8M5dRrRjtLwRX2rWw8I4Ik1hShFAeDECvD+TZ9gUxqXazdWIl9LzICLN99tmG5QmdiaG6zEjSpBAbz467KWg91K7e/95jaKk4K6mPrCq+UBLQe7lYXu1qP14c3dCkVIRi8DIt7oD75SSi10twZEWF+erAR2Lgi9Aw+tfJiMCECyQwHAxMU0MBXheYdHy3H2m9s2hjf36rYNb+7RiFMQFVOlNDPgrwjxVZCtcbTI5BqCtuYG40y1sIYrSZwAnv+GTFfTKcvNKTfV39/r1mnCYEKuhBHNKC8hGcBbxJJwCAJDAcBQADDOmPDGr03xc1ZOdIuf049TGTDW2yl2run1bSeyvdRVkAt9dSoDpHGhrxQAjDMmjMCFvgYEcI2nU2dCtz8Z/5rrva5AEwZDDwBDAcCIm/Dqj6rdE2iw9rMauv3KyS6xNkAyYKTzQmDb/Pbn0PfqGKiu2Ua1QzIzSj0ERQEWAF8ZoJGMATMgBGwGUAHRGDiVAdPr28Cz/6eUJhxWkaCgCYOhCYORjEHwQW3P8mKYl7f3zR9UsP/Br6fLnj8XteCbFkGy/4UVwB90kyJI9p8eEIJkDEIy4NDqYoKoT7upLJDsf8gjSnaXvCQF2YQIkv0vlAekDW5eEST7XxgBdIOaRwQK4CNrMLPuJ9l/TkWEIBkD500473ieZX+a8D9MlZW6x5Hsv7MCmJ5e0DkeVABXuPe6xenjmcLpqYha0PJkQ5bAS8Yg9sc6bCxZyPrpzbqfZP+d9QA/usHMM+TQhCNIG9S8471k/532gDDifMGU0WI9wPJiCn+wTVY52CHIQROOohZ00yWmZP8LNwT5sVHfS8ag8ALYgAKAaXgBoh7GcAWsAJbPfuusO98BdQHekAHj7GxoWUjtAc9eXQ7d/ujOmsn2lA4tE+4aWa5br84PsGrKibYJ73wcVR39s6nfT+LRNuGO/tk6EWja+ch0HVCXAQYbU0a0BKjODwS2UYB8pBbg8ehq6HYKkA8+JwyGk3FgOBUBhhkAhgKACf5qIhUQhRkAJtGEx6fvizWmEZkaex77eqoMuH73RfQ/xCWRLM1M9CWNKByCLKMvABUwSlI8mQGW4RAEJoMAyVMRHxan+rI2yHWuDo0bLTiC8ayXhBlgGZowGCsmbDpNGxmaMBgrJkzSk2TC/GoimEwm3MhlqC5JfsgrYTA0YTBWBGAZmh5WQWCS4skrYcvQhMFY8YBGKEOlfIxVEBiaMBgrJswyND00YTBJ8eRkHBhmwDF2Fi8dVXcdQ59W8q4rxSoIToZ7wqyCTJIUT2bAMWrDhql1pTgEwaEAYIwIsDQzUfi5HxS5Tfjtg0mT7SkdvBJ2HAoAhgKAoQBgvPbzPbz0BcLZUDAUAAwFAPMHTEyaTsdgAZ8AAAAASUVORK5CYII=","AC96-001":"data:image/png;base64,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","AC96-002":"data:image/png;base64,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","AC96-003":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAGmklEQVR4nO2d328UVRTHvzu7REBN6Q9iEQOmUaxNpVWgFmi0KFSMaVyxQdMYUxvSEMID4Un/An0iPhHSkMoDIYZg3NIQsMZICGLFiFDXWpU0Df6gBui24VcI7a5Pu+yP2b33ztyZMztzPskm05k75557vnPOvTuzuw1NxjanwJBhUDsQdCLpjfado5R+BI7TB1YDyBIAACJdx0icCRpzx7oy21yCiImY7Xzk1Htu+xEIbm09XLDPVAAAuN474KgzQaNmoNd0P5cgYopmQJqagR4X3PAv13sPlTwuFAAAjpwdz2x3NNZltofjE9a8CgjdbfXCNlICpOlorMPivedz/mYR7CEtQH7wAWDx3vMFIuzYIFbdqxw8Ny5upBmehIlhAYiRFmA4PoE7+1py9t3Z18JzgE2UJuHh+IRwFURRR8sZJQEAXnrqRkoAmfUsYw2hAKJ3cow9hAL8vvWIG374lmdOdZc8LlWClkWntDjjZaLjJxCrf0OrzauxWmEbuUk45M+3C9HfhjLbsWc7ScYpJ4DhDwGivw4WP0g0Rt8LEP3lS2Gb2HNveVuAUBkJ8OalL5TaDza9TTo+X2RA6t5MZjvWsAXRsa/lTyYeW9kKkLo7ndmu7dufc2zk0z/RuudpoY3BNe+Qj01SgLDDbsiRun0ts50fdFUG13V7YlyengOSN//L+Vsl6KIs8Mq85rkSlJy9mtm2e5UXE+H4+vfJS08azwiQTPwDoDDoPR+tyPn70MdXlOzmT8rHN/Z4JviAhwQA7F/xUngo+IDkE7GQYTj+Ci9dian+XdoHWNu3H7GGLQCAoZd3uDKW9EsGT2WAkwxt6iMYx7ywhaeWoQtbdmOqf1dOKVKt+UUhWXJqE8CZK2fB8g5H7OZT27cfU/27EF6+ypX+VCB5HxBZtlmrvVJkzyteWftn42oGRB57RdjGrAzJYjaJR1Y2KNtxE1cEiCxtt3W+GWbBXtiyu2Df3LXT2vvWieMlKFz9kvI5+VlgFuzH9xws2Dd97mLBvsjSdszfOKPsg1s4tgoKV25UPiefdODTV3bVhmZLdtIXwXziO9s+6caREhSuWG/Flxzyy4nV4GcTrtyI+dnvbdvRiXYBwo++aNUXW5iVHzPCFesxf/MHZ51RwHO3o5O3fyxypFlbH15ajmrNAGPRGmUHknd/stSXHYyH1xX2S4Q2AYyHnlfqOHnvZ2nbsvZUfDAWrXnggyQ1mz4oefz6t58p2QOIbkUk71/Sf6UbBpL3L8FY0KR0jm4fVJGbA0Kll6GhSKN0h6m5uNCeFdI2U3NxaX+MBU1IzcW1+6CCqxmQSo45V+Oz7KaSYwgZkrcgdPpjwZbk7GqUfkmQwrjYjo0+qtu6c9qnIPlNHcn+q9tKf8rZ1JZM93adDEHyyxt2gm8YuDFyVL0PCUKo13IB3Bg56pwAdh+7IXLZlUd81a3bc9tHLku5J+q3unW7JRsyuDMHOFX3dfWlwz+LNuzPAXbPV3hNX4gJu6pau02rf1VrtwlPn74Qsxwb+3dDF/8lYcDd57FVL0QBANMXhyz7V9XcKd+hjefNtucAt1+J0RPSg6tq7rTUh0rwE6MngvexlET8JCobX5dqW7n6wfe+EvGTxdtJ2sv3w25sylIAAEiMfYXKhteUzrES5FL964iL525Hlwu6YlK2GQAAM398gyWrXiXpV1dMPPXJOCvMXD4NAFjyVLtrfemMR1lnQDYzE2ewpE79Exgq9p2Ig6/mgNnJswCAiifbtNt0Kga+yYBsZq+cAwBUrNhg24bTY/elAGlm/x7JbFc80arU3q0x+1qAbGb/PS9uRDBOX80B5UjZL0PLncCUIK/CAhDDcwAxnAHEsADESJYgXgU5hZQA/NOVziEUQPS7l4w9uLgTwwIQIyxBdZ/3ueGHb5l4t7/kcalJ+MDwqBZngsbOjtXCNlyCiGEBiGEBiGEBiFH+HzIA8OF2fZ868AqfHD1L0i9nADEsADGWShBVuvoRzgBiWABiWABieBmqCavzImcAMSwAMbwMJYYzgBgWgBheBVlEVxnmDCCGBSCGV0HEcAYQwwIQE7hVkNfKJ2cAMSwAMbwKIoYzgBgWgBgWgBgWgBjPvg8IykRvSQDGnLGLD34yv6FZ7lfluQQRw+8DiOESpBHZspMNlyBiWABipEqQzNctGWsIBRB90ZixB5cgYlgAYoqWoJqBXjf9CCymAtzaethtPwILlyBicjJg7lgXlR+BJTQZ25yidiLIcAki5n+snG4dcr4t+wAAAABJRU5ErkJggg==","AC96-004":"data:image/png;base64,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","AC96-005":"data:image/png;base64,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","AC96-006":"data:image/png;base64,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","AC96-007":"data:image/png;base64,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","AC96-008":"data:image/png;base64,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","AC99-009":"data:image/png;base64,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","AC99-010":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAEt0lEQVR4nO2dQUgUURjHv1UpkZDsECkhIh06lHgIA4+LB4kID16MMAvpEBLeOtWhLh5FxEMstXnIiweJCA+yR6GQCCvwEMvioaJDiZRURHbQFXedmffmzZv3fev7/2BgdnZ25n3vv//ve2+cHTMrE93bBNio426A7zSUVwYnP3G2wzvmx9uIaJ8ARESzncc52uIdw8WNvXWkIGYagjbe+frLdTu8YOpk44FtgQIQEY01wRw2md76F7gdvcxMqAPKTG/9ddGOQ8tYU3QXKwUgIiq8nNlb7+od3VtfXc4ZNssPspduK/fREqBMV+8oFTqbK15DhGRoC1Dd+UREhc7mAyJc7lerLpUXizPqnSyDIswMBGBGW4DV5Rxli5sV27LFTdSAhMQqwqvLOeUoiCOP1jKxBCDC0NM2WgLojGeBGUoBVDM5kAxl7w7lsy7acWiZGylEvq/19b7Y/95KY3zj1eI55T5aAtQR/m6fFpoCgLTQEyADB6SFGAd8+f3RwVkqOXX0jPNzViPKASNn252ch4gov7YuwtliHMCBhLg0HZB2M3iQEJfXw1AJcWkJUC/gm5IGEuIS74CHj08Ebr9381uifYlqyAESilUaSIgLRZgZ8SkoTSTE5dwB736U7B0sIR9+lgK3nz/W4awNLA7oa287sG1pPfgHImEFNOm+Ue1w6Qyva0AYLuP1ugaEIc4BEiYsLnEZr9fzgDBcxivqcnR+bd3JeVS4vEwtxgFBIxIu5DkARTg1MAwNwGW8Wm6rs7jY5smVP9aP6TJWPQEy29YWm5Q737YILmOtWQdUd7pNEVzGqjkR86sIu4y3Jh0Q9m235QLUgAhUnWxDBNSAEHQ7N6kIAh1gbzElbqcmEcFlrJoO2La2mGDamaafcxmrmGtBknAZr/ginDSfm3weRXgXW8PKuMcRV4TrM/YWXWxfXohzPJexii3CN54f0d7X9vHkFWGmy9HlTkviBhMhBV6O5h2GmrrB9HMuY62ZiVjczkySwjARC0G3U5PWD9SACKLqgq3CLbAG8MwDoqjubJujJnHzACkpqJpyp9sesopLQZJvTbTd+UQib03060+SLuOtuSLsAoG3p9sl7McYUnB5Odr5zbl3T7dYO1Z6SEtBabfCY0Tdnu4j2g64Pnch8L2nQys22+MdseYBHX2vK7aXlnpEzxFqAS0Bdh5duUlERJ/fDlBr90LVe8AUpQDl515ee7aTglq7FypEUD0XE0RjNMDZ7wCQjFjPJS4t9aTVDm9RCjC7a5LZq29C9sAsIYphCv7/YWW0HLAwP2mjLd4xMDiu3AdfX2YgADMQgBkIwIzRv8cYGb1vux3s5HMPWM4LBzADAZgxSkFcdj2MwAHMQABmIAAzGIZawrQuwgHMQABmMAxlBg5gBgIwg1GQIbbSMBzADARgBqMgZuAAZiAAM96NgqSlTziAGQjADEZBzMABzEAAZiAAMxCAGbHzAF8KvZEAvtJCj/bWv9Mt5WsdkIKYwTyAGaSgGFSnFdVrHZCCmIEAzGilIJ2fWwIzlAKofmgMkoEUxAwEYCY0BU1vIfW4IFCAqZONrtvhLUhBzFQ4YLi4wdQMf8msTHTjmZSMIAUx8x8k4DC88dxbJwAAAABJRU5ErkJggg==","AC99-011":"data:image/png;base64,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","AC99-012":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAGLUlEQVR4nO2dW2gcVRjH/7ONFGt8KbQ0UdEXV1EoSxsjarRhs7k0TSVIitEHkT6EsMQQYm/iS94MbRpKLEsIJYiluiVLCZGa23Zb6qpNul1FUHT1ob7Et0JrWn2oiQ+bs5nZ25ydnd1vdub7wcLOZWe+c357vnNmZmdWiQ171sGQ4aIOwOlUiTddZ1Yo43AcoYFaACoBAFB9pIEkGKexOhJNvecURExV1pnjsXLH4Qge9tZlzMsqAABqh7wlDcZprAxFss7nFERMzhYgWBkKlyMO21I75Mu7XFcAAEwvz6TeN7jbUu+jiTmDYTmDzvo3ddeREiBocLdh+6hXM80SikNaQHrlA8D2UW+GhHfr9K1blS9iM/ormQx3wsSwAGKkBUQTc7gzqB3L3hmMcB9QJAV1wtHEnO4oiCKPVjIFCQB46Gk2UgJkxrOMMXQF6B3JMcWhK2DqBR4oFcOhX9byLpdKQU/3fGdKME7jz4lXddeREqC4lKKDKRUHJg/i8uGvqMMwjFR+UVyKJV8HJg8CSEowe7tmbMf2AmZ7LqdibD/XYco22891mLY9GSo+Bc31fo228XYAxccptiO2W45yV7wANW3j7Zj3zxr6bGtgf+r9vH+2bGWu6BQkXgt9m0fnrYH9BX9eXfkLfXOmxeUYAYpLwWL/fCrelrNt0p9rObt5bmuxf97UmBwlQHEpCA8spGJuHmvVXb95rDW1fnhgwfR4ZJDrA7ZURh8AAFc+XETT6WYA+eMW64jPUJXRVp1wOk2nmxE5mvmrDu+pzfNbkaNh0vLZKgWJ19XjV1Kxe0/5NMvUlX/1+JWSxiGDbVvAtY8iaPzEi6hvAo9szGsI92iWW6FcthWwZel3RH1/wN+1Z3PmeAw/9dYh6ptAFYD/Xn6WLD6BLQW4vk9oK17F7vEYdm8sC4TiWHvFXc7QMrCdAOXb33JWfjr+rj0IhOJYf+25EkeVG3sJ+OZX6coXCAl4/fkSBZUfWwnId7fh+5+e0Ex/9sGwZpqqjJIHYta/LLkW+bngb79AtAKX90WTo9LHVi2gWCjKyQJUsIASkp7zs8ECiKEop23OBW3t8CSHkwYIhOLY2uHhc0F6/DvzQ8m2be1hKFFw/0xrv9HdPv3TBoFQvKDhaCAUx6OdxoavZmBJAQ8u3QIgV+HpdPvc0hICoTi2vbW34H2YiaWuiN2fSt6hb6Ti1QgJALKKEMseO5R553q5sUQLWL14E0DxFa9GbCtbx9ztcyMYTuD+VAzVb79k2j6NQC7g7y+XTa34dHJtW8wPXryJx9+pL9n+9SAXYAUoy0d6HHDvwlJJv/0ydPvcuHdhieyaMJmAu+dvkFe+oNvnxt3zN/hAjBqKcrIAFSyAGOsKqIArYmZAUU6yTniHfx+C4USpyydFMJzADv8+Z42CFJeCnX2N5BKC4QR29jWWpHwycB8A2vKRC9g14EXwTPIpLOU8LhAtb9cA7dMhyQUAQM1gEwAgOJr8VXMpRYiKF/ukxhICBLVHkj8dD44kf9NvpghR8WIfVsFSAgRPHEvevRI8uaiZX4iQ9M5dbNNqWFKA4MkTLZrp4PBCjjX1P2tVLHVFTI+nPm7VX6nCsHQLcAIsgBgWQAwLIIYFEMMCiJEWML33QdZlnbe2mRqQ05AS4Nq4UPGMb1kz/3a4PrWMMYaUAPWjK//6sRM1numsy5jC0RUgnnt5yZOcrvFMayToPReTyY+hr6+6BTDFUdDDu2+H6X5DaVd0BayevA4AqIxzi9aj+tgbeZdLtYDPr4VMCcZpvNfYpbsOD2GIYQHEsABiWAAxBf+HDAD0dx42Ow5yxqYnSfbLLYAYFkCMoRRE1VztCLcAYlgAMSyAGB6GmoTRfpFbADEsgBgehhLDLYAYFkAMj4IMYlYa5hZADAsghkdBxHALIIYFEOO4UZDV0ie3AGJYADE8CiKGWwAxLIAYFkAMCyDGsscBTunoDQlgksSWN29QrKt3ZUzLwCmIGD4OIIZTUBGkpxnZtKOGUxAxLIAYqRQkc7slYwxdAXo3GjPFwSmIGBZATM4UtDIUKWccjiWrgIe99P+x6BQ4BRGjaQGrI1GqOByLEhv2rFMH4WQ4BRHzP/+BcIFw5vzCAAAAAElFTkSuQmCC","AC99-013":"data:image/png;base64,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","ACG-027":"data:image/png;base64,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","ACG-028":"data:image/png;base64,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","ACG-029":"data:image/png;base64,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","ACG-030":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAACACAYAAAD03Gy6AAAJt0lEQVR4nO2da2wUVRTHzyiiq+LWR2JbsQjLG8rLWNuCsKWFtpr4wRAVdYsQUGL0o8hDoGIFxa+G+MFotLzkod/arVC6rUqXGkEevlpKpSiGFrX1tdg06odhtzt7nzNz79y2e3/NJN2dmXP+95w9c+7OTKfGlVMP/wcaZVyjWkC6oxOgGJ0AxYxIfSN73jkVOtKGi5+Ns7xGEgBgeCRFA4BJgKET4CnUCuiM3OuhlOFLTvBL4jpMBVgZ++Bn7aIFpRMdNfMCtGMKWgEG/RA0sr8nEP+9b0SGTg4PlJja6gEj+3sCz+W3JF7viOYFdBLY0GLKPQtKDT4AwHP5LUgSvmt5K4DsPESYnPe8pA+TrQrQiMZeD9ApkAA5psipCMMwEksyfSMy2ndE8yzv7Yjm6UbMASmmADYr4GoSqLMgecfRoYyLHtBRM4/WVIdsw/USxz0gsPCMeDVpiYBpqEYO6CGI8U1YIxZ9QUYx6DSU8+fihSrubYfzj904pOKyB3h7uPrp2B3c2951/2WJSlJxHgdXF2TsbOuUH4/d7mi/5GSNvv8XUXKwuImDkXpfUCBIFvtj5yvEdaNzNjsWgfiJOgs6D6Pz3SfDTRzaI9axIQkYH/yVS8SFzkq4O6eSa1teLkRvE2qPxt35fONkYTcOZyPWMWJmQQbnYmdb9uJl8AHiyRahHRxsP4DyHtAZzbC1fU5+jzCbF6K3ctukIbQHTAj2uhJjh86on7lNTr5Vz5sPRpj7vFgTdO1HFm0RqxYkAROLvBFyvpkelDEFAzq2l0cc+1lTG3TkUxatDcwE/C5dxPnmW4jrxhQM+N9e3oCsX1NbxLTP2o/XvwxaG6y+MQn4Q6qA882jiOvGFJi+t5cfsby/pnahY38kWzw6ZNDaYPWLJGBS0Z/SnP/QfDNx3T0Fpt83yusT771UW8y2efkjuOeOR5jb4ezy6BHN9w1Wn54lgDVYu4EHMIMfivmh2tfLlQQANBFeJyE1AdRrwiIXEmML/7IEZW24hMtePPgAAKGYH364/BHXfmvDJQlfb5TXw9jCv4javIiDiy9i/EvH0ZsIwf8bkr+crA0v4rPXfTAR/DihmB86ug9y7W/6GRivqQPF1C06HlYcn452cwoWAGBcYQwMMOD1skMAALAuvJjLVkf3AST41iQc4LKzLrwYAABeLzsEBhgwrjCGtSk7FtIvyJw76iOu21b2CQBAIhhMW937icGPE4r54Vz3fi57cb9xHVifFP0ikF4BOAKFVyyD5rFDCn41Jj7xJNjRt63sEwgUXsHq9bYCDEPY0n70BuyAku8WXl9XxrbTvY8afFIS2rv3MW2vryvD6kqm/egN4uLCSoDsT//4uX2wtTRsyx+O1KDjkmDX/tbSMIyf2+fYjpgK8JANdeXMbc527UU+/aRgp74fivnhbNdeITpk4XkFJL/P2t9O8Enr40ng1UrT7VEFiJnvtn1+HWJ5wtx+qCqtAQCAl+seou/ftYc54+ElFPNDW9ceqj9TD0BVaQ1MmNuP2DDH48H3AFnNJmGbw09b127uGQ8OUlNu69rNp5mmX34TlpHnAdssP22XdrkKPm37UMwPbZd2MTXT9IuOi8RTEaQhkP20Cgo+bb9QzA+tl3YxNHuXAmlNGC/fIPppvbRTaPBp+5tJ2EnULLMRpzJoKmDSnRVQ7evFBItgihPc/tW+Xph0ZwVFs8oKMMQsWPkG3c/kTLFJIAV/cmbFYOnBg6cC4svkzGVCkkAO/jIOzSorQNAPXr7B5WdK5tOukkAK/pTMp7k0D4seMOWBaxHL3376L1QeMi8dVi76mL5/5nJsEpxgBn851Z+pB6Dy0CPw7af/IjbM8QyhCnBbBQYYMDVzBZIEVhWkrq/29cLUzBXcWmV++vkqQFQL4GgDmxcdZNqYmsWfBGzws1YwfWxedBCrD9EtISaeV8A3Tf2w5fASW/5wpAablBQ79rccXgLfNKHngUTGJRWpF+WnzR+Jj0qSkE0lB9h2slZSmzKp6U7LWsm0bfpHdSVjjkNOCXhwVwTK1019sOXwo7Z8TstaxT0zMoO/ypa+LYcfha+b8BdjZMZD2sm4+DJ9/vXEIb16NQmbSvbx2SIkIZlqXy9Mz1rFZW9TyT6AqzrwHxVTv8yPo9RrwrSvxWea/gEwDHi1/jEAANhYwr5+C4YB07OfISah2tcL07Of4bKzMR78+scADMPUg0NyLDy5Lyh3Af6M2pnGK5DcmDYWf8hnL/tZJAnVvl7IzX6Wa/+NxR9axnumEX83RO4Cn/BYMBMg/iBEKj6T040xqKpfmnj9cvFeLnu52asTSTCDv5prP9O+SVX9UjjdSPtiIT8OyM2595XeSBHkjlON+FsAAQBmLDD9bijek3jvtaTEEG1efBtmZK9mboezy6NHNF/UWX1iEoC/j1MUpxrJN8POWGD63lC82/L+a/VPOPZHssWjQwZf1Fn9IgnIKyPfri2KkxHybd8zgwP+1y/chazfeuRJpn3Wfrz+ZdAStvrGJID8lyPJnGxdDjMnvudYyMkI/a9QZgYHdKxfuNOxn61HnnLkkxe7cWgJWzW4emqinW1TmRUcBV9RAhIP1qzgKNiWFMR1HMlI3t4AoPpJ1uN0PG7ioPRhHbOCt8BXEfofxaUGb1YwxLTLE/BUHe5wHgfkEJRfRr4Z6kTrMuK62RPfdywCAOBEBP/lSiazg85u/HITh2jYOk40AeUZfCK+r4DZkz7g2paXEw09Qu3RmF2UIcSO3ThEa3ssr5X1ABxzrgbluMRExH2I1D5kewCJOUW3Jn4/3vCbUHtyENgDCsq9fWqJHY438D9iZk7R4BxHc611DEPqX5jcW8T/IKfBOwormH/goEBFGjOkKmA4op+cqxhdAYrRFaAYzLOjVchIX3QFKEb3AMXoClCM/jdWirH9rww1YtGHIMUwm/AHe8d6JmY4UvF4B3U9pgJQ5i9557QQNWlG04GVuaxt9DRUMqx46iYsG0Y8dQVIhhVP/W+sFOOoAqKRd5nNZaiSH1whdMJhvwfoQ5Bg7PYA3YSFwoon1/eAVESXaTqjZ0GS0T1AOToBirHdhNkmh/M01C6sfsiKp64A6ehTEUqR0oT1NNQOugKU4uB0tCwpaYrdJqwrQCxSesBwmIZ618d0D1CKviAzyHF0OlpPQ/lxcDpaH4LEohOgGNtNOH34OTI+MZvLCp49Lfo1ADueugKko68JK0U3YQrxw4Ss1ya6ByhF9wDlCDgVwXObtQaP67ujX1iGf6yvhhP7d0drvET3AMXo09GK0RWgGOSZcRpv0RdkFKMToBidAMX8D16DDIhnF783AAAAAElFTkSuQmCC"},"npcs":{"akai":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACAUlEQVR4nO2au04CQRSGfwwxZBO3QtwCEgpDCCaWBDsrSwtjaGx8BEsrCitLH4GaGApLSitjScKGGBNJbKin2NBhQQYX2MtczgCjfA3ZYXL2/OcyM9ndTCFfnMJisgBQc91N+6GEz9hMAAC0G6VN+iLN7ds3APwKCA9uO+Fg7yX9uY3Xy2QK+eK05rpoN0rKGfAZW+kjnbE0uK8+Y6sZsA1tAT5jcHIOfMZIxmSxPgPZ9CnR8Kg5OWf+qzumsh8pC+AEk4B0TBYtATyCugSTQPk0oCWAIoK6aAl4vzih8iOWtL3p/65CAFDvDUic0MmksoBwA/c7LSUbp80HAMD56xfK+2quWF9CSgJ0tn5qm9obGefg7AZHh7Oj7+fLo/IcWchKiDumO0cWZQH9TgvBJFBuYCobyiV0fHm/cC1SEnFzlm3JoCSAn1uomlnnqYj1yyjZKhTm+akTOX591yS/lxEBJhyNY1dCOisIBVoColYPn7HE5ZL6Oaz1JWS9AKESojx9ytgSKTfhHuhWvNQ5Vx9jAMmN7ZWrGI+Gqfa4rTTI9wGvXKU2mQhpD3QrHsajYeIckejLQN7ESSKonQf+wCpkREBUFkxEHzCYgbAIU84DuxJKhmfBVPSBNWTApPPAroQ2z8JRIu6lcr03ED6bUCLy+cP8RbeNzD/2MPGwdl38APpm2aU1XPmxAAAAAElFTkSuQmCC","chen":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACNUlEQVR4nO2aP0gCURzHv4q0BQ5mDrbETeHkIBWi4OAo2uQojg4NDQ2NjQ0RDUGLNDb5b2wIjAhpaJKmozkOB2cJbZBnp969e/f+5B36AQe93z1/v/f9fd877wxEI/EJfEwIAKJaeMVp8GHow2kBAFCqZleZi2ua9S4A/BVg/tDrmCc7SDvoxfeLBKKR+CSqhVGqZn2lQLPehaEPlxXwG5sCVk3IOcQaQx9KTIN/L+IuAACeX19ETp+RS2e4z/V9C61vAbLaR3Qs3ysgZGICrwllqCilgM/WFdd53xK+ez1baHET2wo+LsWMxmXHGOBwbkyezUxKCwHA9lEbuzt7AAC9k+SOcYu0AkhiBKsZX4yRAbcHYoMecukMYoOe5fHRuDz34hmDBW4FDornc+9ZWsIuZnEsN3AVQMxGzGw3w2ZoMSJ3RdZzGXWic2u1ZAKFU2el3KKkgNTljfUBAbPasWkhqxXE7iJNZLWxQ6gAq9XD6bcybcV5u94HAByffTHnoMQDIhuTWzzlATLzRAkWmBSQeQuFdSzWq1PmFspXUo4xTw/vAOhm1fstaImi7Xi1BnB38gO9k2TygnQP6P2W7CGpSPVAvpKClihSY2izT6g1pvPK4gXpJqYVwZK8Wzy1CpnRCh8AnFVQUoCVCipmH1CogLkI3uRZ9gXPthArSgsgKoi0jpMKyhVQ0fdmlFzMyYa2I/veA3MK2D1Uvr9oz65z/hOWvz/MHnT7EUMfTgtYdSIi/AJJC7RpJoMefgAAAABJRU5ErkJggg==","laowu":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAB/UlEQVR4nO2aMU/CQBiGXwxhdKqYYN34BR2ZDIuJAwODEzHMkhjCpPwA40QMCczGMDk4MDgaJ0d+QQeHhsnJsQsO5ICWtnf33R1wgWdre9/1e+/e+65pmys67gwWkweAslvYdh4k/CCcCwCAXqu0zVyk6QymALAUsHpy11kd7KOsi7t4HCdXdNxZ2S2g1ypZNQOdwRR+EK7PgG3k+U2i+EFoIo8FshVRWgAA3FwcU8K4vH79ScdYb6GDgG1DWgMUr4rCioToYpYWwDq+ql3LhmbyMX4jxe2nheL0hyNS3N1tQ/neWgRMRvekuJfvQPne1luIJMDE4wS1Ty0WAoCzyxZOT84BpFtKpI0s2izEElNtIwtZQLPioj8coVlxyTfX0QfZQl7jKXIsYom0NvG+ZCAJYLtxfOGJlsX4iKu8FdnPMrpLaCujwLo1NsFhBlQqiA6UBCRVDz8IM8ul7vew1lvIegFCFtL59CnTl4jdhNdAt+5w2zy+/wLIXtiTz2d41Ta3P9YXD637ADBPcJNoXQPdugOv2s5sIzL6MmifASYiaSaSkhe1ShraBVDwx17kuFybCMcaKaNJVtJtHYaxfWBVhKnkgX3ZyKiwWeCNvozn4xhfxLzk066LVifrLWS9gIiF0j4q1x5+lDccCiK/Pyw+dNvI4mcP099+TfIPLaeYavWRpG4AAAAASUVORK5CYII=","linwei":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAB60lEQVR4nO2aP2vCQBjGH4tQKKWTtYvNIFnq6AdwKYiTszhocC30E0gR8RMU7FjUQTo7Fcd+AMdOIUNmJwmudpCLV5vE+N4d8Rp/25335328540vFzP5XGEDjckCwHXRSDoOEp7jbgUAQLtrJRjK8YwHIwDYCeA7Tx3+y76I+vAU2/tk8rnC5rpooN21tDqB8WAEz3H/noBunAUkTfbwkGA8x5UZB/m3iCwAAG6uciLTfVbrJXmu9hZKrwBZ9hFdi5QD+wlMDeCX9x1aIpOTmAW9Wi+FkpBfh4LQU4jhfo1I84yKJbx3epP4VJBiIQC4fHjE3e09gHBLxRlzLNJOgAUmOuZYzhZixLGELNvwaH8C2guQZiGeae81sL/Ze5a+lxIBKgINI70W4osvkZpGpBAEiAKiyl7PcUMfl0bFkn4Pm14LMYJuJ6IstT9e9ERiCTh0hfL0/kLafNjpR64dR1zsEzBb1cB+ezKPu4SSdc85AGytkBTCAoIsYE/m+P5solSb+n2sHWYZKkpKCQAo1aawZ2W/bXJiZKJMgD0r4634wbUbMOsL6fton8TaC1BiIbNVhVmfw541dn31hfQEBhTmABPBt1WgTACgLmie/5UDYS+Vh52+cM1DIc7fH/wX3TriOe5WQNKBiPADjM+WLwrart0AAAAASUVORK5CYII=","subai":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACKklEQVR4nO1aO0/CUBT+MA2JiyEE0RgkjXFABoZOxhgS+QFODE6dmA0DgyM/wIE4MzE5MPkDGIwDUwcG08Gh6UCIQ8PckOBgKK+Wtveeaynybfd1er57Xu29TWQzuSliDAkAkulC1Howwbb0XwIAoFRqUeoSGlqvDQBzAoud247FzT7YNLiN7VUkspncNJkuQKnUYmUBrdeGbenrFogb9gSihuQ/xR22pVPqwVyLmAkAwKlc4lnuYGQMmNfG3oX+LwEq9+GVFXsLcAXxDKxBSGFFEgLGe4dp3bX6zP1sEgJ+mIxbrv0fLxJuHydcspkI2JYOHIUzv5Sqr/UtErMtnamYkVng8OoOJ8fnALxdKsicsCDLQjPFeOeEBTOBfqeBkTFAv9PgUoBXBrMLyWV1qe3nEpNxC19vylLbS1YYMBGYBVvQN1K3AAbmJHhORfaV2A2vzZZr/0OzTv4sIQREKOqFSF1IStWXAptJBq8SPBkEQLQE3LKHbemeKVUuq+TnsLHPQrEnEMiFKI9QVmVd3nvPDeJugWMgW6z6zvn+7ALYHNimoSEvK77yZrL8QF4HTEMDAORlBZ2zvNOvDk1njBKkMZAtVpGXN6fFILsfBuQWWCShDs2lMWrlAYHfxKahwR7MLyeSpbavdVggJI26uZKI3QcE1oFVZUUoD+xAIdsTiBpCT+Zuni5EigewaxbwulTudxuB300oEeT3B+eiO45wfvagvnH8S/wAxVugT0NW+U4AAAAASUVORK5CYII=","xiaoli":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACC0lEQVR4nO1aPU8CQRB9GAq1skAkBA0QCioSGworExMLChIpjKGyorSw8idYUVhSWRlDYUFBYWJCRUFpRXE5iAW5kspYkGBBTo+Pu9udm/VYw+uWm52dt/NmdnNHJB5LTaExogCQS2TDjoMEwzJnBADgqZwJMxZpVFsDAPgl4Pxx3eHc7C2vh+s4XkQkHktNc4ksnsoZrTJQbQ1gWOZyBnRD1N9kGYZlcscBgNYNSQQAoFc7o05diWLjjTRPewlpT4AsIVHISMNZW6L1oJwAADSKSSn7Wm8kbEsmILOzMgHJgkQgl8ji8+uDNZDd7SPSPBYJjcYT0rzkXvDlWQgMXx9I804ubwOvrX0bJRFQcZWg+mRrozvHFzjYPwTgLikRG1mwScgOLKiNLMgEus06RuMJus06eXEOH2QJpc9v5sYiknCzWfQlA/JBBvAVc5C3Isrb6PP9o1L/Si5zi0Hb46u7a/a1lBBQEagbtD+JA2cgSAfhQCACq7qHYZme7ZL7Paz2EtKegJCEOG+fMr5E5CZcA51Kwdfm9OUdgHdhD/ttpPMlX3+2Lz+wnwPDfpvbpSdYa6BTKSCdL3naiOy+DNiL2IsEd/DAP+hCSgisyoKK3QcUZsBJQlXwwEZC3rCzoGr3gT/IgMrggY2EwsfcVcLto3KxYQrfTTgh8veHnw/dOsKwzBmBsAMJgm+OiJxbamKVngAAAABJRU5ErkJggg==","zhouming":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAACKElEQVR4nO2ZvU/CQBjGHwhxIgYTRAdMjBMTA0MTDTsbMYFE48JiGJgcCIn/gnHQhYG4sJiYSGLc2DsxMDDd6HBxaBg6ODmIA2lp69GPu6ul2t/UXt9e3+fuee+aNlXIFxeIMRkAyBVLUefBhU7JUgAA1BqtKHMJzHg0BICVAGvjpmMd7LTbxU08d5Iq5IuLXLGEWqMVqxkYj4bQKfk5A3EjERA1Ge8QNjolMvPg3ou4BQBAvlAQud1krmnc98beQv9XgCz7iPYV+xkQKmID3iKUMYtSBJDXW677qpc3ws8WFvCZzkJp95nXJoMOAKy9jnQWW18fQs/nEqBTYpt+I1ErzqS9YnRKuDYzKRYCgJ3jM+ztHgBYWcopghUjirRVyEjMymTQsY08K0YUbgHqQ0/oFcBgrmlQH3rc93NbqFTvmsdKu4/t/SPbuRO3GGtfQeESYBSbTgmzOJ24xZTqXaGvIslOzOLl7pHZfnp1If1ZoQgII9F1JBYSWUFkICSAtXrolKzdZUVXHBaxt1DsBfiykMxPKEH68mM33zWgNL2LdfK89L5bYavTGaqVsmd/Rl9eBLaQ9k5d29TpDOp0hsOTc/PY2uanvyBIrQGl2UW1UnaN8TP6QZBexF4iZCYP/IFVKBQBrFH2shYvoc6AkbRs31tJLOSGUdBhjT7wCzMQZvJAYqHosb0Lrfup/HR/bXs3eWPEyG5zy8eK+aM7juiULAVEnYgI37PLsc7CbGDsAAAAAElFTkSuQmCC"},"packs":{"pack_gen96":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAB8CAYAAAD+fzfgAAAFa0lEQVR4nO2dsWscRxSHf0pUhCAMAXM+kMGHOaMiINyklUxQUpgYgnERjLEaVQL5/gEjI+N/4GJwdU2EMSqCMARS2CJwbt2YAxXCwpzBAvkwBIIIKhSUQh5pZnZ2d+bezsze7fuqfXNzq9Wn92b3ZmdPAMPEZEJvuNiYPRbbH/q9CY7VWPf1hd4AABubzznOiGWMAhl7WCCRTIHna5ePby8tK7HYvr20rMTj3t8UAzkCa7N3Oc6BS5gICyTCAokYBf5y82eOM2KZSb3h8N+DxOB5rnnTuG2Kx7n/YW890Tfx0eR87fKxzdmnigx66/g0eKc4Sx0DtzcOsb1xyG1amw5noAOmDEyMgSZe3PvLzxGVnB9//T63D1/GELHKQIHNX2QccKk4zkAiLJAICyTCAomwQCIskAgLJMICibBAie2XD35zfQ8L/IyQ5yqRBSIpbfpG11pi5QWaMm7vj/lF2/dXWqBJ3rc/rFnLAyossAh5QEUFFiUPqKDAPHl//v6g5bK/Sgm0kXf91lrbZZ9OM9IhsJkNHmZm3Ic8oCQCXW9ayf1tZPqSB0QWaBK3+3A/933N1XpiH2kifcoDIgnUxdlIS+svZJpE+pYHRDiJyPJ2H+47y9PR9yH2H0IeEFigLq9I5P2FkgcELGEhz1XcUn+ATqNm1Vfse/qG2u5LHhAoAyny3r65g6X+wPo98693lOzzKQ8IIJAqD4C1RF2e/PN9yAM8Cxx2UZIsT5An0SRPTEv5kgcEGgOLPmHomOR1v5tZBIDG1k5r8tV8G/CzrsdbBhZRugCA+v3TTVMW5snrL8y05eMpmlJNJqTKS5FoK88nXgQOk32mcS+Nt2/uZMrTEcfhIwtLkYFGeVLWJeLpx5nyQmUfUILZGCt5cvuXF0ojD/CQgS7l61K2AIzysLeyKMbELHm+yrgUJayQln0p8sRm6MwTRBPoVLo58rZ2/24tNL8JLg+IJNCpdE3y/vt4Ku/91OPWpYOVtutn5qIILjBVnin7suTV75/KEy/FkBhcYKdRw5WrT5Mv7D9S47zMO7igyAOAK1efWk99FUWUEk6VKBgReUDEk4hR4v6jkZIHlO0yxvAJI09ebAoXKO6Kybce01Cy0Ebe1MeEPNvsE8dT9ONq0TOw06jZy9NONDFLVxBdoGlWBXsri0JWmeUBngTalnGqvM9Qy1bgq3yBiBmYNp8nxkTlIlnKvrJknsCbwKwszJoM7TRqhcrzmX1AoAyUJebNJDe2dgqbGLC5EqDiVaD+V7eR11+YaZsusiml6/NJe+8ZKA7eVp6IZYllLF1BkBI2PbhiMw0vJJZVHhDpnoj8IEveTPIwlytAuC/I8C5QX2om5DVX6zia6xY2DR9DHuC5hE3r9MQvdzTXbU2+mm9Tz5TN1Xo0eYDHDMxa5Hg0121dv7XWfnHvpF0W4LpGWhDrO228CMySJ6+UEr+0fKvRNSNjfxlQ4QJt5cnIEnw9J+KLQgUOI0+nTHJsKOwkUuQDfKNEIQJDroovG2SBVZYHEAVWXR5AEMjyThhKIMs7w1kgy1NxEsjykjgJ1K/rqi4PGKKEhTSWd8JQJxGWdwbpOrDq8gCCQJZ3wlACWd4ZzgJZnoqzQJanEn1526jDAomwQCIskAgLJMICibBAIiyQCAskwgKJsEAiLJCI0+Kiqv6Hwyw4A4lYZeCoLTkLCWcgERZIJFfgT9fMa5ar1p5GYgz86usp/LO7CeDs/4vLsdjGtWXltbHvn4IxAzc2n3OcEcvwGEiEBRJhgUQyBQ566xznkCnw0+DdxLPOEyUW2886T5R43PubYoBLmAwLJJJIyYuN2WOx/aHfm+BYjXVfDBOX/wH7jwQ6OTrnHwAAAABJRU5ErkJggg==","pack_wyr99":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAB8CAYAAAD+fzfgAAAFW0lEQVR4nO2dz2sbRxTHv257EMGXQkgMNdgN8tX4IjAlp9I/oJSASoiri08GIxC9FAKhEOilGETAp1xahxBBCfkDejaBzcH4KpMqkIATAr0Y40txD8pYM7uzuzN682OlfZ/TvNVovf74vdnV7KwMMExMFtIbllfXL0X77eh4gWM1Tvv6LL0BAJ49f8FxQSyjFciYwwKJFAq8fuPW5d3tHSUW7bvbO0o87/11MVAicPXaNxyXwCVMhAUSYYFEtAJ//OF7jgtimS/SGy7OzzKD5xLWtW1dPM/9RzjM9M18NLl+49alydmnjozOD/Hxw2vFWe4YmLxaRvJqmbeltqXhDLRAl4GZMVDHzz8d+DmiivP7n1ulffgyhohRBgpM/iLzgE3FcQYSYYFEWCARFkiEBRJhgURYIBEWSIQFSiT/HPxh+x4W+Akhz1YiC0RWWvtXGEusvUBdxg0eoGP6/loL1Mlrfb1lLA+osUAX8oCaCnQlD6ihwDJ5fx0ddG32VyuBJvLubGz1bfZpNSMdApPZ4Glmxn3IAyoi0PamldzfRKYveUBkgTpx7Uar9H2DiySzjzyRPuUBkQSmxZlIy+svZOpE+pYHRDiJyPLajZa1vDTpfYj9h5AHBBaYlucSeX+h5AEBS1jIsxW3tneCYa9p1Hey70TZ7kseECgDSfKO7mFt78T8Tb8kSvb5lAcEEEiVB8BcYkqe/PN9yAM8C5x2UZIsT1AqUSNPTEv5kgcEGgNdnzAyaOTht1an3QDe7CTdl3vwIg/wmIEuShcAsHT/qqnNwhx5wFjeyn6rLx+Payo1mZArL0+ioTyfeBE4Tfbpxr08hkf3CuWlEcfhIwsrkYFaeVLWZeKvHhXKC5V9QAVmY4zkyds/v1kZeYCHDLQpX5uyBaCX9263I8bEInm+yrgSJayQl3058kQzdOYJogm0Kt0SeX+f/Nv9rvllcHlAJIFWpauT99/7SeYtPuqunO32rT8zOyK4wFx5uuwrkrd0/0qeeCmGxOACh70m1jaeZF84fajGZZl3dlORBwBrG0+Mp75cEaWEcyUKZkQeEPEkopV4+nCm5AFVu4zRfcIokRcb5wLFXTH51mMeShaayFt8n5Fnmn3ieFw/rhY9A4e9prm81IkmZukKogvUzqq82+0IWVWWB3gSaFzGefI+QS1bga/yBWJmYM58nhgTlYtkKfuqknkCbwILs7BgMnTYazqV5zP7gEAZqEgsmUl+s5M4mxgwuRKg4lVg5q9uIG9lv9XXXWRTStfnk/beM/Dq4A3liViWWMXSFQQpYe2DKwbT8EJiVeUBke6JDB6g026M22UzydNcrgDhviDDu8D0UjOx3GJwkWCzB2fT8DHkAZ5LWLdOT/xymz10X+6hTz1TDi6SaPIAjxlYtMhxs4funY2tvrhDJguwXSMtiPWdNl4EFsmTV0qJX1q+1WibkbG/DMi5QFN5MrIEX8+J+MKpwGnkpamSHBOcnURcPsA3SzgRGHJVfNUgC6yzPIAosO7yAIJAljdmKoEsb4K1QJanYiWQ5WWxEpi+rqu7PGCKEhbSWN6YqU4iLG8C6Tqw7vIAgkCWN2YqgSxvgrVAlqdiLZDlqcRf3jbjsEAiLJAICyTCAomwQCIskAgLJMICibBAIiyQCAskYrW4qK7/4bAIzkAiRhk4a0vOQsIZSIQFEikV+O32bd5eQGYMbFxbxCmOAUz+v7gcizZwW3lt/vvr0Wbgs+cvOC6IZXgMJMICibBAIoUCR+eHHJdQKPDjh9cLTx/vK7FoP328r8Tz3l8XA1zCZFggkUxKLq+uX4r229HxAsdqnPbFMHH5H6puyv25nqUFAAAAAElFTkSuQmCC"}};
+
+// === Retro WebAudio Chiptune SFX ===
+const SFX = (() => {
+  let ctx = null;
+  function ensure() {
+    if (!ctx && (window.AudioContext || window.webkitAudioContext)) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur = 0.08, type = 'square', vol = 0.07, delay = 0) {
+    const c = ensure(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, c.currentTime + delay);
+    g.gain.setValueAtTime(vol, c.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(c.currentTime + delay); o.stop(c.currentTime + delay + dur + 0.02);
+  }
+  return {
+    click: () => tone(520, 0.05, 'square', 0.05),
+    spot: () => { tone(660, 0.06, 'triangle', 0.08, 0); tone(990, 0.11, 'square', 0.07, 0.05); },
+    perfect: () => { tone(784, 0.07, 'triangle', 0.08, 0); tone(1046, 0.1, 'triangle', 0.08, 0.05); },
+    miss: () => tone(190, 0.12, 'sawtooth', 0.07),
+    fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', 0.09, i * 0.09)),
+    hammer: () => { tone(160, 0.09, 'square', 0.1, 0); tone(110, 0.16, 'triangle', 0.1, 0.08); },
+    flip: (i) => tone(440 + i * 95, 0.08, 'triangle', 0.07),
+  };
+})();
+
+// === Canonical Data Indexing ===
+const CARDS = GAME_DATA.cards.cards;
+const CARDS_BY_ID = Object.fromEntries(CARDS.map(c => [c.card_id, c]));
+const RARITIES = GAME_DATA.cards.rarities;
+const DEFECTS_BY_ID = Object.fromEntries(GAME_DATA.defects.defects.map(d => [d.defect_id, d]));
+const TOOLS = GAME_DATA.defects.tools;
+const BLUEPRINTS = GAME_DATA.blueprints.blueprints;
+const BP_BY_ID = Object.fromEntries(BLUEPRINTS.map(b => [b.blueprint_id, b]));
+const GRADE_MULTS = GAME_DATA.economy.grade_multipliers;
+const POP_MULTS = GAME_DATA.economy.pop_multipliers;
+const SHOP_TIERS = GAME_DATA.economy.shop_tiers;
+const SEALED_PACKS = GAME_DATA.economy.sealed_packs;
+const MARKET_EVENTS = GAME_DATA.economy.market_ticker_events || [];
+const NPCS = GAME_DATA.dialogues.npcs;
+const STORY_EVENTS = GAME_DATA.dialogues.events;
+
+const FESTIVALS = [
+  { id: 'spring_genesis', name_cn: '春季创世初版展', range: [1, 10], bonus_faction: 'verdant', bonus_era: 1, mult: 1.30 },
+  { id: 'summer_beach', name_cn: '夏季海滨卡节', range: [11, 20], bonus_faction: 'tide', bonus_era: 3, mult: 1.35 },
+  { id: 'autumn_worlds', name_cn: '秋季世锦赛周', range: [21, 30], bonus_faction: 'ember', bonus_era: 2, mult: 1.40 },
+  { id: 'halloween_alt', name_cn: '万圣暗黑异画夜', range: [31, 40], bonus_faction: 'astral', bonus_era: 4, mult: 1.45 },
+  { id: 'winter_box', name_cn: '冬季典藏礼盒季', range: [41, 50], bonus_faction: 'ember', bonus_era: 5, mult: 1.50 },
+  { id: 'newyear_grail', name_cn: '跨年孤品盛典', range: [51, 60], bonus_faction: 'astral', bonus_era: 6, mult: 1.60 },
+];
+const ACHIEVEMENTS = [
+  { id: 'ach_first_spot', title: '火眼金睛 · 铜', desc: '识破 1 类假卡/补边', type: 'fakes', val: 1, stardust: 2, cp: 1 },
+  { id: 'ach_collector_5', title: '初窥门径 · 铜', desc: '图鉴收录 5 种卡牌', type: 'codex', val: 5, stardust: 2, cp: 1 },
+  { id: 'ach_bl10_first', title: '黑金传说 · 金', desc: '封出首张 BL-10 (解锁SLAB-012)', type: 'bl10', val: 1, stardust: 8, cp: 2 },
+  { id: 'ach_tier2', title: '街角名店 · 银', desc: '店铺升至 2 档', type: 'tier', val: 2, stardust: 4, cp: 2 },
+  { id: 'ach_millionaire', title: '百万掌柜 · 银', desc: '持有金币突破 100 万', type: 'gold', val: 1000000, stardust: 6, cp: 2 },
+];
+const DEFECT_HOTSPOTS = {
+  inked_edge: { x: 0.16, y: 0.78 }, surface_grime: { x: 0.52, y: 0.44 },
+  crease_shallow: { x: 0.68, y: 0.36 }, edge_whitening: { x: 0.86, y: 0.24 },
+  no_black_core: { x: 0.50, y: 0.54 }, rosette_missing: { x: 0.42, y: 0.32 },
+  reprint_spoof: { x: 0.50, y: 0.88 },
+};
+
+// === Exact Valuation & Grading Math (1:1 Parity with Godot & Lua) ===
+function fmtGold(n) {
+  n = Math.round(n || 0);
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(2) + ' 万';
+  return n.toLocaleString('en-US');
+}
+function popMult(pop) {
+  if (pop <= 1) return POP_MULTS.pop_1;
+  if (pop <= 5) return POP_MULTS.pop_2_to_5;
+  if (pop <= 20) return POP_MULTS.pop_6_to_20;
+  return POP_MULTS.pop_gt_20;
+}
+function calcValue(card, gradeKey, bp, popCount, events) {
+  if (!card) return 0;
+  const baseVal = Number(card.base_value || 0);
+  const edMult = Number(card.edition_mult || 1.0);
+  const rMult = Number((RARITIES[card.rarity] && RARITIES[card.rarity].craft_mult) || 1.0);
+  const gMult = Number(GRADE_MULTS[gradeKey] ?? 1.0);
+  const pMult = (gradeKey === '10.0' || gradeKey === 'BL-10') ? popMult(popCount || 99) : 1.0;
+  let bpMult = 1.0;
+  if (gradeKey !== 'Altered' && bp && bp.resonance_tag) {
+    const t = bp.resonance_tag;
+    if (t === card.faction || t === ('era_' + card.era) || t === card.slab_form || t === card.rarity) {
+      bpMult = Number(bp.resonance_bonus || 1.0);
+    }
+  }
+  let mMult = 1.0;
+  (events || []).forEach(ev => {
+    if (ev.filter_key && card[ev.filter_key] === ev.filter_val) {
+      mMult *= Number(ev.mult || 1.0);
+    }
+  });
+  return Math.round(baseVal * edMult * rMult * gMult * pMult * mMult * bpMult);
+}
+function computeRawSubs(defects) {
+  const s = { CTR: 9.5, CRN: 9.5, EDG: 9.5, SRF: 9.5, tampered: false };
+  (defects || []).forEach(did => {
+    const d = DEFECTS_BY_ID[did]; if (!d) return;
+    if (d.counterfeit_flag || d.category === 'tampered' || d.category === 'counterfeit') s.tampered = true;
+    const pen = d.subgrade_penalty || {};
+    for (const k of ['CTR', 'CRN', 'EDG', 'SRF']) s[k] = Math.max(5.5, s[k] + (pen[k] || 0));
+  });
+  return s;
+}
+function snapGrade(subs, tampered) {
+  if (tampered) return 'Altered';
+  const vals = [subs.CTR, subs.CRN, subs.EDG, subs.SRF];
+  if (vals.every(v => v >= 10.0)) return 'BL-10';
+  const minV = Math.min(...vals), avg = vals.reduce((a, b) => a + b, 0) / 4;
+  const snapped = Math.max(6.0, Math.min(10.0, Math.round(Math.min(avg, minV + 0.5) * 2) / 2));
+  return snapped.toFixed(1);
+}
+
+// === Persistent State (Save v3 in localStorage) ===
+const SAVE_KEY = 'pixel_slab_shop_save_v3';
+let STATE = null;
+let TAB = 'shop';
+let ACTIVE_VISITOR_ID = '';
+let ACTIVE_CARD_UID = '';
+let APPRAISAL = null;
+let PACK_RUN = null;
+let CRAFT = null;
+let AUCTION = { lots: [], idx: 0, speed: 1, running: false, timer: null, msg: {} };
+let SHOWCASE = { cardId: 'AC96-002', bpId: 'SLAB-002', grade: 'BL-10', pop1: true, tiltX: 10, tiltY: -8, grime: 0, crease: 0, polish: 1 };
+
+function defaultState() {
+  const st = {
+    save_version: 3, day: 1, weekday: 1, shop_tier: 1, gold: 4500, reputation: 0,
+    stardust_tickets: 4, craft_points: 2, control_mode: 'rhythm',
+    unlocked_tools: ['loupe_40x', 'raking_light'],
+    unlocked_blueprints: ['SLAB-001', 'SLAB-002', 'SLAB-003'],
+    skill_levels: { steady_hand: 0, rhythm_flow: 0, eagle_eye: 0, auction_intel: 0 },
+    inventory_cards: [], pop_registry: {}, discovered_cards: {}, discovered_fakes: {},
+    active_market_events: [], stardust_pity_count: 0, museum_exhibit_uids: [],
+    npc_affinity: {}, completed_story_events: {}, claimed_achievements: {},
+    claimed_npc_gifts: {}, zhouming_quest_done: false, next_uid: 1, daily_visitors: [],
+  };
+  return st;
+}
+function saveState() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(STATE)); } catch (_) {} }
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.save_version === 3) return Object.assign(defaultState(), p);
+    }
+  } catch (_) {}
+  const s = defaultState();
+  STATE = s;
+  addCard('AC96-005', ['surface_grime'], '初始收藏', '');
+  rollMarketEvents();
+  rollDailyVisitors();
+  saveState();
+  return s;
+}
+function addCard(cardId, defects, origin = '收卡', specialTag = '') {
+  const raw = computeRawSubs(defects);
+  const inst = {
+    uid: 'CARD-' + String(STATE.next_uid++).padStart(4, '0'),
+    card_id: cardId, defects: [...(defects || [])],
+    subgrades: { CTR: raw.CTR, CRN: raw.CRN, EDG: raw.EDG, SRF: raw.SRF },
+    grade_key: snapGrade(raw, raw.tampered), is_slabbed: false, blueprint_id: 'SLAB-001',
+    pop_count: 99, is_pop1: false, origin, special_tag: specialTag, acquired_day: STATE.day,
+  };
+  STATE.inventory_cards.push(inst);
+  STATE.discovered_cards[cardId] = true;
+  saveState();
+  return inst;
+}
+function registerPop(cardId, gKey) {
+  const k = cardId + '|' + gKey;
+  STATE.pop_registry[k] = (STATE.pop_registry[k] || 0) + 1;
+  return STATE.pop_registry[k];
+}
+function cardVal(inst) {
+  return calcValue(CARDS_BY_ID[inst.card_id], inst.grade_key, BP_BY_ID[inst.blueprint_id], inst.pop_count, STATE.active_market_events);
+}
+function getFestival(day) {
+  const cd = ((day - 1) % 60) + 1;
+  return FESTIVALS.find(f => cd >= f.range[0] && cd <= f.range[1]) || FESTIVALS[0];
+}
+function rollMarketEvents() {
+  const pool = [...MARKET_EVENTS].sort(() => Math.random() - 0.5);
+  STATE.active_market_events = pool.slice(0, 2);
+}
+function rollDailyVisitors() {
+  const vs = [];
+  if (STATE.day === 1) {
+    vs.push({
+      id: 'V-D1-LINWEI', type: 'seller', npc: 'linwei', title: '林薇 · 初版《深渊海皇》',
+      sub: '一口价 2,200 金币（提示：用 365nm 紫外灯扫左下卡边！）',
+      card_id: 'AC96-004', defects: ['inked_edge', 'edge_whitening'], ask: 2200, done: false,
+    });
+  } else {
+    const c = CARDS[Math.floor(Math.random() * Math.min(18, CARDS.length))];
+    const isTrap = Math.random() < 0.45;
+    const defs = isTrap ? ['inked_edge', 'surface_grime'] : ['surface_grime', 'crease_shallow'];
+    const ask = Math.max(600, Math.round(calcValue(c, '8.0', null, 99, STATE.active_market_events) * 0.9));
+    vs.push({
+      id: 'V-S1-' + STATE.day, type: 'seller', npc: isTrap ? 'linwei' : 'akai',
+      title: `${isTrap ? '林薇' : '阿凯'} · 《${c.name_cn}》`,
+      sub: `报价 ${fmtGold(ask)} 金币，移动鉴卡镜头查清瑕疵再成交！`,
+      card_id: c.card_id, defects: defs, ask, done: false,
+    });
+  }
+  vs.push({
+    id: 'V-PACK-' + STATE.day, type: 'pack', npc: 'laowu', title: '老吴 · 1996 古董盲包摊',
+    sub: '3 包同台（1重1轻1重封假包），紫外查胶 + 0.01g 电子秤挑重包！',
+    pack_id: STATE.shop_tier >= 2 ? 'PACK-WYR99' : 'PACK-GEN96', done: false,
+  });
+  const ordCard = CARDS[Math.floor(Math.random() * 6)];
+  const ordReward = Math.round(calcValue(ordCard, '9.0', null, 99, STATE.active_market_events) * 1.35);
+  vs.push({
+    id: 'V-ORD-' + STATE.day, type: 'order', npc: 'xiaoli', title: `收藏家订单 · 《${ordCard.name_cn}》`,
+    sub: `需求：已封评级砖 ≥ 8.5 分 · 报酬 ${fmtGold(ordReward)} 金币`,
+    card_id: ordCard.card_id, min_grade: 8.5, reward: ordReward, done: false,
+  });
+  const needZm = STATE.day >= 2 && !STATE.zhouming_quest_done && STATE.completed_story_events['day2_zhouming'] && !STATE.inventory_cards.some(x => x.special_tag === 'zhouming_pencil_ming');
+  vs.push({
+    id: 'V-JUNK-' + STATE.day, type: 'junk', npc: needZm ? 'zhouming' : 'chen',
+    title: needZm ? '旧货箱 · 泛黄鞋盒卡堆' : '每日免费旧货箱',
+    sub: needZm ? '夹缝里似乎有张背面带铅笔字「明」的 1996 烈焰龙…' : '免费翻捡 1 张复古旧卡，适合练手修复。',
+    card_id: needZm ? 'AC96-001' : CARDS[Math.floor(Math.random() * 8)].card_id,
+    special_tag: needZm ? 'zhouming_pencil_ming' : '', done: false,
+  });
+  STATE.daily_visitors = vs;
+}
+function toast(msg) { document.getElementById('toast').textContent = msg; }
+function getNextStory() { return STORY_EVENTS.find(e => (e.day || 1) <= STATE.day && !STATE.completed_story_events[e.event_id]) || null; }
+
+// === Story Modal with Pixel Portrait & Typewriter ===
+let storyTimer = null;
+function openStory(ev) {
+  if (!ev) return;
+  let lineIdx = 0, charIdx = 0;
+  const root = document.getElementById('modalRoot');
+  function renderStep() {
+    clearInterval(storyTimer);
+    const ln = ev.lines[lineIdx];
+    const npcId = Object.keys(NPCS).find(k => NPCS[k].name_cn === ln.speaker) || ev.npc_id;
+    const isLast = lineIdx >= ev.lines.length - 1;
+    root.innerHTML = `<div class="modal-backdrop"><div class="modal">
+      <div class="between"><b>第 ${ev.day} 天剧情 · ${ev.title}</b><span style="font-size:12px;color:#556">${lineIdx + 1}/${ev.lines.length}</span></div>
+      <div style="background:#278a7c;color:#fff;padding:5px 8px;font-size:12px">操作提示：${ev.ui_tip}</div>
+      <div class="row" style="align-items:flex-start;background:#fffbf0;border:2px solid #1e2230;padding:12px">
+        <img src="${SPRITES.npcs[npcId] || ''}" width="84" height="84" style="border:2px solid #b68422;background:#111" />
+        <div style="flex:1">
+          <div style="font-weight:800;color:#a83820;margin-bottom:6px">${ln.speaker}</div>
+          <div id="twText" style="min-height:60px"></div>
+        </div>
+      </div>
+      <div id="storyBtns" class="row"></div>
+    </div></div>`;
+    const tw = document.getElementById('twText');
+    const btns = document.getElementById('storyBtns');
+    charIdx = 0;
+    function showBtns() {
+      clearInterval(storyTimer);
+      tw.textContent = ln.text;
+      if (!isLast) {
+        btns.innerHTML = `<button class="gold" id="btnStoryNext">继续 →</button>`;
+        document.getElementById('btnStoryNext').onclick = () => { SFX.click(); lineIdx++; renderStep(); };
+      } else {
+        btns.innerHTML = ev.choices.map((c, i) => `<button class="gold" data-ci="${i}">${c.label}</button>`).join('');
+        btns.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const ch = ev.choices[Number(b.dataset.ci)];
+          STATE.completed_story_events[ev.event_id] = true;
+          if (ev.npc_id) STATE.npc_affinity[ev.npc_id] = (STATE.npc_affinity[ev.npc_id] || 0) + (ch.affinity || 0);
+          STATE.reputation += (ch.rep || 0);
+          STATE.gold += (ch.gold_delta || 0);
+          STATE.stardust_tickets += (ch.stardust || 0);
+          if (ch.unlock_blueprint && !STATE.unlocked_blueprints.includes(ch.unlock_blueprint)) {
+            STATE.unlocked_blueprints.push(ch.unlock_blueprint);
+          }
+          SFX.perfect(); saveState(); root.innerHTML = '';
+          toast(`完成剧情【${ev.title}】！奖励已发放。`);
+          renderAll();
+        });
+      }
+    }
+    storyTimer = setInterval(() => {
+      charIdx += 2;
+      tw.textContent = ln.text.slice(0, charIdx);
+      if (charIdx >= ln.text.length) showBtns();
+    }, 28);
+    tw.onclick = showBtns;
+  }
+  renderStep();
+}
+
+// === Render Top HUD, Ticker & Nav ===
+function renderChrome() {
+  const tier = SHOP_TIERS.find(t => t.tier === STATE.shop_tier) || SHOP_TIERS[0];
+  const fest = getFestival(STATE.day);
+  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  document.getElementById('hud').innerHTML = `
+    <span class="hud-title">像素卡砖铺 v1.2</span>
+    <span class="pill">第 <b>${STATE.day}</b> 天 (${weekdays[STATE.weekday - 1]})</span>
+    <span class="pill">T${STATE.shop_tier} ${tier.name_cn}</span>
+    <span class="pill">金币 <b>${fmtGold(STATE.gold)}</b></span>
+    <span class="pill">声望 <b>${STATE.reputation}</b></span>
+    <span class="pill">星尘券 <b>${STATE.stardust_tickets}</b></span>
+    <span class="pill">匠心点 <b>${STATE.craft_points}</b></span>
+    <span class="pill">特展：<b>${fest.name_cn}</b></span>`;
+  document.getElementById('ticker').textContent = '本周行情：' + (STATE.active_market_events.map(e => e.headline || e.event_id).join('  |  ') || '市场平稳');
+
+  const tabs = [
+    ['shop', '店铺营业'], ['vault', `仓库 (${STATE.inventory_cards.length})`],
+    ['craft', '修复工坊'], ['showcase', '3D 全息展厅'],
+    ['auction', '金色大厅拍卖'], ['gacha', '星尘蓝图池'], ['museum', '博物馆与档案'],
+  ];
+  const nav = document.getElementById('nav');
+  nav.innerHTML = tabs.map(([id, label]) => `<button class="${TAB === id ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => {
+    SFX.click(); TAB = b.dataset.tab; renderAll();
+  });
+}
+
+// === VIEW 1: SHOP HUB ===
+function renderShop(el) {
+  const story = getNextStory();
+  const nextTier = SHOP_TIERS.find(t => t.tier === STATE.shop_tier + 1);
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <div class="between" style="margin-bottom:10px">
+        <b style="color:var(--gold);font-size:15px">今日门前客牌</b>
+        <div class="row">
+          ${story ? `<button class="crimson" id="btnStory">★ 剧情：${story.title}</button>` : ''}
+          <button class="gold" id="btnNextDay">打烊 · 进入明天 →</button>
+        </div>
+      </div>
+      <div class="visitors" id="visGrid"></div>
+    </div>
+    <div class="panel-dark">
+      <b style="color:var(--gold)">手艺技能树 / 工具与蓝图采购</b>
+      <div class="row" style="margin:8px 0">
+        <button class="${STATE.control_mode === 'rhythm' ? 'teal' : ''}" id="mRhy">节奏音游 (冲BL-10)</button>
+        <button class="${STATE.control_mode === 'slider' ? 'teal' : ''}" id="mSld">舒缓滑条 (零门槛)</button>
+      </div>
+      <div id="skillList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+      <div id="shopList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+      <div class="row">
+        ${nextTier ? `<button class="gold" id="btnTier" style="flex:1">升至 T${nextTier.tier} (${fmtGold(nextTier.upgrade_cost)}金 / ${nextTier.rep_required}声望)</button>` : '<span class="muted">已满级 T5 秘境殿堂博物馆</span>'}
+        <button class="crimson" id="btnReset">重开新档</button>
+      </div>
+    </div>
+  </div>`;
+
+  if (story) document.getElementById('btnStory').onclick = () => { SFX.click(); openStory(story); };
+  document.getElementById('btnNextDay').onclick = () => {
+    SFX.click();
+    let msg = [];
+    if (STATE.museum_exhibit_uids.length > 0) {
+      const fest = getFestival(STATE.day);
+      let pts = 0;
+      STATE.museum_exhibit_uids.forEach(uid => {
+        const inst = STATE.inventory_cards.find(x => x.uid === uid); if (!inst) return;
+        const c = CARDS_BY_ID[inst.card_id];
+        let p = inst.grade_key === 'BL-10' ? 450 : (inst.grade_key === '10.0' ? 260 : 120);
+        if (c && (c.faction === fest.bonus_faction || c.era === fest.bonus_era)) p = Math.round(p * fest.mult);
+        pts += p;
+      });
+      const inc = Math.round(pts * STATE.shop_tier * 2.5);
+      STATE.gold += inc; msg.push(`博物馆门票 +${fmtGold(inc)}`);
+    }
+    STATE.day++; STATE.weekday = (STATE.weekday % 7) + 1;
+    if (STATE.weekday === 1) { rollMarketEvents(); msg.push('周一卡价行情刷新'); }
+    rollDailyVisitors(); saveState();
+    toast(`进入第 ${STATE.day} 天！` + (msg.length ? ' ' + msg.join(' | ') : ' 已自动存档。'));
+    renderAll();
+  };
+  document.getElementById('mRhy').onclick = () => { STATE.control_mode = 'rhythm'; saveState(); renderAll(); };
+  document.getElementById('mSld').onclick = () => { STATE.control_mode = 'slider'; saveState(); renderAll(); };
+  document.getElementById('btnReset').onclick = () => { localStorage.removeItem(SAVE_KEY); STATE = loadState(); toast('已重置为第 1 天新档！'); renderAll(); };
+  if (nextTier) {
+    document.getElementById('btnTier').onclick = () => {
+      if (STATE.gold < nextTier.upgrade_cost || STATE.reputation < nextTier.rep_required) {
+        SFX.miss(); toast('金币或声望不足，暂时无法升档。'); return;
+      }
+      STATE.gold -= nextTier.upgrade_cost; STATE.shop_tier++; STATE.stardust_tickets += 2; STATE.craft_points++;
+      SFX.fanfare(); saveState(); toast(`恭喜升级至 T${STATE.shop_tier} ${nextTier.name_cn}！`); renderAll();
+    };
+  }
+
+  const vg = document.getElementById('visGrid');
+  STATE.daily_visitors.forEach(v => {
+    const tagMap = { seller: ['鉴宝收卡', '#b83b32'], pack: ['盲包赌石', '#7a3eb8'], order: ['收藏家订单', '#2b8a60'], junk: ['每日旧货', '#c86422'] };
+    const [tTxt, tCol] = tagMap[v.type];
+    const div = document.createElement('div');
+    div.className = 'card-box';
+    div.style.opacity = v.done ? '0.62' : '1';
+    div.innerHTML = `<div class="row">
+      <img src="${SPRITES.npcs[v.npc] || ''}" width="42" height="42" style="border:2px solid #1e2230" />
+      <div style="flex:1">
+        <span class="badge" style="background:${tCol}">${tTxt}</span>
+        <div style="font-weight:800;margin-top:2px">${v.title}</div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:#444b5e;flex:1">${v.sub}</div>
+    <div id="vact-${v.id}"></div>`;
+    vg.appendChild(div);
+    const act = div.querySelector(`#vact-${v.id}`);
+    if (v.done) {
+      act.innerHTML = `<b style="color:#266d4e;font-size:12px">✓ ${v.outcome || '已完成'}</b>`;
+    } else if (v.type === 'seller') {
+      const b = document.createElement('button'); b.className = 'gold'; b.textContent = '请入鉴宝柜台 →';
+      b.onclick = () => {
+        SFX.click();
+        APPRAISAL = { visitor: v, price: v.ask, patience: 5, tool: 'loupe_40x', spotted: [], cursor: { x: 0.5, y: 0.5 } };
+        TAB = 'appraisal'; renderAll();
+      };
+      act.appendChild(b);
+    } else if (v.type === 'pack') {
+      const b = document.createElement('button'); b.className = 'teal'; b.textContent = '前往称重挑包 →';
+      b.onclick = () => { SFX.click(); startPackRun(v); TAB = 'pack'; renderAll(); };
+      act.appendChild(b);
+    } else if (v.type === 'order') {
+      const match = STATE.inventory_cards.find(c => c.card_id === v.card_id && c.is_slabbed && (c.grade_key === 'BL-10' || parseFloat(c.grade_key) >= v.min_grade));
+      const b = document.createElement('button'); b.className = match ? 'gold' : ''; b.disabled = !match;
+      b.textContent = match ? `交付 ${match.uid} (+${fmtGold(v.reward)})` : '仓库暂无达标评级砖';
+      b.onclick = () => {
+        STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== match.uid);
+        STATE.gold += v.reward; STATE.reputation += 25; v.done = true; v.outcome = `交付 +${fmtGold(v.reward)}`;
+        SFX.fanfare(); saveState(); toast(`订单交付成功！入账 ${fmtGold(v.reward)} 金币！`); renderAll();
+      };
+      act.appendChild(b);
+    } else if (v.type === 'junk') {
+      const b = document.createElement('button'); b.className = 'teal'; b.textContent = '免费翻箱淘宝';
+      b.onclick = () => {
+        const inst = addCard(v.card_id, ['surface_grime'], '旧货箱', v.special_tag || '');
+        v.done = true; v.outcome = `获得《${CARDS_BY_ID[v.card_id].name_cn}》`;
+        SFX.spot(); saveState();
+        toast(`翻箱获得《${CARDS_BY_ID[v.card_id].name_cn}》${v.special_tag ? '（★背面有铅笔字「明」！）' : ''}，已入库！`);
+        renderAll();
+      };
+      act.appendChild(b);
+    }
+  });
+
+  const skillMeta = [
+    ['steady_hand', '手稳防爆', '扩宽判定区'], ['rhythm_flow', '律动节奏', '增宽完美窗口'],
+    ['eagle_eye', '鹰眼扫查', '扩大镜圈半径'], ['auction_intel', '拍卖人脉', '侦察AI封顶价'],
+  ];
+  document.getElementById('skillList').innerHTML = skillMeta.map(([k, n, d]) => {
+    const lv = STATE.skill_levels[k] || 0;
+    return `<div class="between" style="font-size:12px"><span>${n} Lv.${lv}/5 <span class="muted">(${d})</span></span>
+      <button class="${STATE.craft_points > 0 && lv < 5 ? 'gold' : ''}" data-sk="${k}" ${STATE.craft_points <= 0 || lv >= 5 ? 'disabled' : ''}>+1</button></div>`;
+  }).join('');
+  document.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => {
+    STATE.craft_points--; STATE.skill_levels[b.dataset.sk]++; SFX.perfect(); saveState(); renderAll();
+  });
+
+  const items = [];
+  Object.entries(TOOLS).forEach(([tid, t]) => {
+    if (!STATE.unlocked_tools.includes(tid) && t.cost > 0) items.push({ kind: 'tool', id: tid, name: `工具：${t.name_cn}`, cost: t.cost });
+  });
+  BLUEPRINTS.filter(b => b.cost && !STATE.unlocked_blueprints.includes(b.blueprint_id)).slice(0, 4).forEach(b => {
+    items.push({ kind: 'bp', id: b.blueprint_id, name: `蓝图：${b.name_cn}`, cost: b.cost });
+  });
+  document.getElementById('shopList').innerHTML = items.map(it => `<div class="between" style="font-size:12px">
+    <span>${it.name}</span><button class="teal" data-buy="${it.kind}:${it.id}:${it.cost}">${fmtGold(it.cost)} 金</button></div>`).join('') || '<span class="muted">当前档位工具与基础蓝图已购齐。</span>';
+  document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+    const [k, id, costS] = b.dataset.buy.split(':'); const cost = Number(costS);
+    if (STATE.gold < cost) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= cost;
+    if (k === 'tool') STATE.unlocked_tools.push(id); else STATE.unlocked_blueprints.push(id);
+    SFX.perfect(); saveState(); toast('购买解锁成功！'); renderAll();
+  });
+}
+
+// === VIEW 2: APPRAISAL COUNTER (UV Hotspot Scan + 识破) ===
+function renderAppraisal(el) {
+  if (!APPRAISAL) { TAB = 'shop'; renderAll(); return; }
+  const a = APPRAISAL, c = CARDS_BY_ID[a.visitor.card_id];
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <div class="between" style="margin-bottom:8px">
+        <b style="color:var(--gold)">鉴宝柜台 · 《${c.name_cn}》(${c.era}代 ${c.rarity})</b>
+        <button id="btnBackShop">← 返回店铺</button>
+      </div>
+      <canvas id="appCanvas" class="stage" width="288" height="384"></canvas>
+      <div class="row" style="justify-content:center;margin-top:8px" id="toolRow"></div>
+    </div>
+    <div class="panel-dark" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row"><img src="${SPRITES.npcs[a.visitor.npc] || ''}" width="48" height="48" style="border:2px solid var(--gold)" />
+      <div><b>${a.visitor.title}</b><div class="muted">当前报价：<b style="color:var(--gold);font-size:18px">${fmtGold(a.price)}</b> 金币 | 耐心 ${a.patience}/5</div></div></div>
+      <div id="radarHint" class="toast">在左侧卡面上移动鼠标/手指扫描！当前镜头：${TOOLS[a.tool].name_cn}</div>
+      <div><b>已扫出破绽 (${a.spotted.length})：</b><div id="spottedList" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div></div>
+      <div class="row">
+        <button class="teal" id="btnQuickScan">辅助全卡快扫</button>
+        <button class="gold" id="btnBuyCard">成交收卡 (-${fmtGold(a.price)})</button>
+        <button class="crimson" id="btnPassCard">婉拒送客</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('btnBackShop').onclick = () => { TAB = 'shop'; renderAll(); };
+  const tr = document.getElementById('toolRow');
+  STATE.unlocked_tools.forEach(tid => {
+    const b = document.createElement('button');
+    b.className = a.tool === tid ? 'active' : '';
+    b.textContent = TOOLS[tid].name_cn;
+    b.onclick = () => { SFX.click(); a.tool = tid; renderAppraisal(el); };
+    tr.appendChild(b);
+  });
+
+  const canvas = document.getElementById('appCanvas'), ctx = canvas.getContext('2d');
+  const img = new Image(); img.src = SPRITES.cards[c.card_id];
+  const radius = 0.16 + (STATE.skill_levels.eagle_eye || 0) * 0.035;
+
+  function drawLens() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img.complete) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const lx = a.cursor.x * canvas.width, ly = a.cursor.y * canvas.height, lr = radius * canvas.width;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.clip();
+    if (a.tool === 'uv_365nm') { ctx.fillStyle = 'rgba(80, 20, 180, 0.45)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    else if (a.tool === 'raking_light') { ctx.fillStyle = 'rgba(255, 224, 140, 0.28)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    a.visitor.defects.forEach(did => {
+      const def = DEFECTS_BY_ID[did]; const hs = DEFECT_HOTSPOTS[did] || { x: 0.5, y: 0.5 };
+      const canSee = (def.detected_by || []).includes(a.tool);
+      if (canSee) {
+        const hx = hs.x * canvas.width, hy = hs.y * canvas.height;
+        const isFake = def.counterfeit_flag || def.category === 'tampered' || def.category === 'counterfeit';
+        ctx.fillStyle = isFake ? '#ff38ff' : '#ffe066';
+        ctx.fillRect(hx - 10, hy - 10, 20, 20);
+        if (Math.hypot(a.cursor.x - hs.x, a.cursor.y - hs.y) <= radius && !a.spotted.includes(did)) {
+          a.spotted.push(did);
+          if (isFake) STATE.discovered_fakes[did] = true;
+          const disc = Number(def.spot_haggle_discount || (isFake ? 0.65 : 0.22));
+          a.price = Math.max(200, Math.round(a.price * (1 - disc)));
+          SFX.spot();
+          toast(`「识破！」检出【${def.name_cn}】，报价骤降至 ${fmtGold(a.price)} 金币！`);
+          updateSpotted();
+        }
+      }
+    });
+    ctx.restore();
+    ctx.strokeStyle = a.tool === 'uv_365nm' ? '#c86cff' : '#f2c64e';
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.stroke();
+  }
+  function updateSpotted() {
+    document.getElementById('spottedList').innerHTML = a.spotted.map(did => {
+      const d = DEFECTS_BY_ID[did];
+      const isFake = d.counterfeit_flag || d.category === 'tampered' || d.category === 'counterfeit';
+      return `<div class="badge" style="background:${isFake ? '#b8255f' : '#2f6e5c'}">✓ ${d.name_cn} (${d.category})</div>`;
+    }).join('') || '<span class="muted">暂未发现（买「365nm 紫外灯」可识破补边假卡！）</span>';
+  }
+  img.onload = drawLens; drawLens(); updateSpotted();
+
+  function moveAt(e) {
+    const r = canvas.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+    a.cursor.x = Math.max(0, Math.min(1, cx / r.width));
+    a.cursor.y = Math.max(0, Math.min(1, cy / r.height));
+    drawLens();
+  }
+  canvas.onmousemove = moveAt; canvas.ontouchmove = e => { e.preventDefault(); moveAt(e); };
+
+  document.getElementById('btnQuickScan').onclick = () => {
+    let found = 0;
+    a.visitor.defects.forEach(did => {
+      const def = DEFECTS_BY_ID[did];
+      const isFake = def.counterfeit_flag || def.category === 'tampered' || def.category === 'counterfeit';
+      if ((def.detected_by || []).includes(a.tool) && !a.spotted.includes(did)) {
+        a.spotted.push(did); found++;
+        if (isFake) STATE.discovered_fakes[did] = true;
+        const disc = Number(def.spot_haggle_discount || (isFake ? 0.65 : 0.22));
+        a.price = Math.max(200, Math.round(a.price * (1 - disc)));
+      }
+    });
+    if (found) { SFX.spot(); toast(`辅助快扫发现 ${found} 处破绽！`); renderAppraisal(el); }
+    else { SFX.miss(); toast('当前镜头未发现新破绽，请切换或购买紫外灯/网点镜。'); }
+  };
+  document.getElementById('btnBuyCard').onclick = () => {
+    if (STATE.gold < a.price) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= a.price;
+    const inst = addCard(a.visitor.card_id, a.visitor.defects, '柜台收卡', '');
+    a.visitor.done = true; a.visitor.outcome = `成交 -${fmtGold(a.price)}`;
+    ACTIVE_CARD_UID = inst.uid; SFX.perfect(); saveState();
+    toast(`已以 ${fmtGold(a.price)} 金币收下《${c.name_cn}》！可前往【修复工坊】精修封砖。`);
+    TAB = 'vault'; renderAll();
+  };
+  document.getElementById('btnPassCard').onclick = () => {
+    a.visitor.done = true; a.visitor.outcome = '已婉拒'; saveState(); TAB = 'shop'; renderAll();
+  };
+}
+
+// === VIEW 3: PACK WEIGHER & RIP ===
+function startPackRun(v) {
+  const cfg = SEALED_PACKS.find(p => p.pack_id === v.pack_id) || SEALED_PACKS[0];
+  const packs = [
+    { kind: 'heavy', w: +(cfg.heavy_weight_mean_g + (Math.random() - 0.5) * 0.14).toFixed(2), resealed: false },
+    { kind: 'light', w: +(cfg.light_weight_mean_g + (Math.random() - 0.5) * 0.14).toFixed(2), resealed: false },
+    { kind: 'reseal', w: +(cfg.heavy_weight_mean_g - 0.03).toFixed(2), resealed: true },
+  ].sort(() => Math.random() - 0.5).map((p, i) => Object.assign(p, { label: ['A 包', 'B 包', 'C 包'][i], weighed: false, uv: false }));
+  PACK_RUN = { visitor: v, cfg, packs, sel: 0, uvOn: false, torn: false, pulled: [] };
+}
+function renderPack(el) {
+  if (!PACK_RUN) { TAB = 'shop'; renderAll(); return; }
+  const pr = PACK_RUN, spr = pr.cfg.pack_id === 'PACK-WYR99' ? SPRITES.packs.pack_wyr99 : SPRITES.packs.pack_gen96;
+  if (!pr.torn) {
+    el.innerHTML = `<div class="panel">
+      <div class="between"><b style="color:var(--gold)">老吴的盲包摊 · ${pr.cfg.name_cn}（进价 ${fmtGold(pr.cfg.wholesale_price)}）</b><button id="pBack">← 返回</button></div>
+      <div class="row" style="justify-content:center;gap:24px;margin:18px 0" id="packRow"></div>
+      <div class="row" style="justify-content:center">
+        <button class="${pr.uvOn ? 'active' : 'teal'}" id="pUv">365nm 紫外查重封</button>
+        <button class="teal" id="pWeigh">放上 0.01g 电子秤</button>
+        <button class="gold" id="pBuy">买下并亲手撕开！(-${fmtGold(pr.cfg.wholesale_price)})</button>
+      </div>
+      <p class="muted" style="text-align:center">提示：轻包均值 ${pr.cfg.light_weight_mean_g}g / 重包均值 ${pr.cfg.heavy_weight_mean_g}g；重封假包会在紫外灯下显露胶痕！</p>
+    </div>`;
+    document.getElementById('pBack').onclick = () => { TAB = 'shop'; renderAll(); };
+    const row = document.getElementById('packRow');
+    pr.packs.forEach((p, idx) => {
+      const d = document.createElement('div');
+      d.className = 'panel-dark'; d.style.textAlign = 'center'; d.style.cursor = 'pointer';
+      d.style.borderColor = pr.sel === idx ? 'var(--gold)' : 'var(--border)';
+      const uvWarn = pr.uvOn && p.resealed ? '<div class="badge" style="background:#b8255f;margin-top:4px">⚠ 封口紫光胶痕！</div>' : '';
+      d.innerHTML = `<img src="${spr}" width="96" height="148" /><div style="margin-top:6px"><b>${p.label}</b></div>
+        <div style="color:#7effc2;font-size:12px">${p.weighed ? p.w.toFixed(2) + ' g' : '--.-- g'}</div>${uvWarn}`;
+      d.onclick = () => { SFX.click(); pr.sel = idx; renderPack(el); };
+      row.appendChild(d);
+    });
+    document.getElementById('pUv').onclick = () => { SFX.spot(); pr.uvOn = !pr.uvOn; renderPack(el); };
+    document.getElementById('pWeigh').onclick = () => { SFX.click(); pr.packs[pr.sel].weighed = true; renderPack(el); };
+    document.getElementById('pBuy').onclick = () => {
+      if (STATE.gold < pr.cfg.wholesale_price) { SFX.miss(); toast('金币不足！'); return; }
+      STATE.gold -= pr.cfg.wholesale_price;
+      const chosen = pr.packs[pr.sel];
+      const pool = chosen.kind === 'heavy' ? CARDS.filter(c => c.rarity === 'H' || c.rarity === 'SR' || c.rarity === 'R') : CARDS.filter(c => c.rarity === 'C' || c.rarity === 'R');
+      pr.pulled = [];
+      for (let i = 0; i < 5; i++) {
+        const hit = (i === 4 && chosen.kind === 'heavy') ? CARDS.filter(c => c.rarity === 'H' || c.rarity === 'SR')[Math.floor(Math.random() * 6)] : pool[Math.floor(Math.random() * pool.length)];
+        pr.pulled.push(addCard((hit || CARDS[0]).card_id, Math.random() < 0.4 ? ['surface_grime'] : [], '盲包亲撕', ''));
+      }
+      pr.torn = true; pr.visitor.done = true; pr.visitor.outcome = chosen.resealed ? '踩雷重封包' : '拆包成功';
+      SFX.fanfare(); saveState(); renderPack(el);
+    };
+  } else {
+    el.innerHTML = `<div class="panel">
+      <div class="between"><b style="color:var(--gold)">撕包出货！全部 5 张卡牌已入仓库</b><button class="gold" id="pDone">前往仓库查看 →</button></div>
+      <div class="vault-grid" style="margin-top:12px">${pr.pulled.map(inst => {
+        const c = CARDS_BY_ID[inst.card_id];
+        return `<div class="card-box"><img src="${SPRITES.cards[c.card_id]}" width="96" height="128" style="margin:0 auto" />
+          <b style="text-align:center">${c.name_cn} [${c.rarity}]</b>
+          <span style="text-align:center;font-size:12px">预估 ${inst.grade_key} · ${fmtGold(cardVal(inst))} 金</span></div>`;
+      }).join('')}</div>
+    </div>`;
+    document.getElementById('pDone').onclick = () => { TAB = 'vault'; renderAll(); };
+  }
+}
+
+// === VIEW 4: VAULT ===
+function renderVault(el) {
+  const total = STATE.inventory_cards.reduce((s, c) => s + cardVal(c), 0);
+  el.innerHTML = `<div class="panel">
+    <div class="between" style="margin-bottom:10px">
+      <b style="color:var(--gold)">藏品仓库（共 ${STATE.inventory_cards.length} 张 · 总估值 ${fmtGold(total)} 金币）</b>
+      <span class="muted">假卡黑名单：${Object.keys(STATE.discovered_fakes).length}/5</span>
+    </div>
+    <div class="vault-grid">${STATE.inventory_cards.map(inst => {
+      const c = CARDS_BY_ID[inst.card_id], isBl = inst.grade_key === 'BL-10';
+      const tag = inst.special_tag === 'zhouming_pencil_ming' ? ' ★铅笔「明」' : (inst.special_tag?.startsWith('npc_') ? ' ★签绘' : '');
+      return `<div class="card-box ${isBl ? 'bl10' : ''}">
+        <img src="${SPRITES.cards[c.card_id]}" width="96" height="128" style="margin:0 auto" />
+        <b style="text-align:center">${c.name_cn} [${c.rarity}]${tag}</b>
+        <div style="text-align:center;font-size:12px">${inst.is_slabbed ? '已封 ' + inst.grade_key : '裸卡 ~' + inst.grade_key}${inst.is_pop1 ? ' · POP 1' : ''} | ${fmtGold(cardVal(inst))}</div>
+        <div class="row" style="justify-content:center">
+          <button class="teal" data-cr="${inst.uid}">修评</button>
+          <button data-sh="${inst.uid}">3D展卡</button>
+          <button class="gold" data-sl="${inst.uid}">出售</button>
+        </div>
+      </div>`;
+    }).join('') || '<span class="muted">仓库空空如也，先去店铺收卡或撕盲包吧！</span>'}</div>
+  </div>`;
+  el.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => { ACTIVE_CARD_UID = b.dataset.cr; TAB = 'craft'; renderAll(); });
+  el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => {
+    const inst = STATE.inventory_cards.find(x => x.uid === b.dataset.sh);
+    if (inst) Object.assign(SHOWCASE, { cardId: inst.card_id, bpId: inst.blueprint_id, grade: inst.grade_key, pop1: inst.is_pop1 });
+    TAB = 'showcase'; renderAll();
+  });
+  el.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => {
+    const inst = STATE.inventory_cards.find(x => x.uid === b.dataset.sl); if (!inst) return;
+    const v = cardVal(inst);
+    STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== inst.uid);
+    STATE.gold += v; SFX.click(); saveState(); toast(`售出《${CARDS_BY_ID[inst.card_id].name_cn}》入账 ${fmtGold(v)} 金币！`); renderAll();
+  });
+}
+
+// === VIEW 5: CRAFT WORKSHOP (Rhythm / Slider / Master Refiner -> Blind Reveal) ===
+function renderCraft(el) {
+  const inst = STATE.inventory_cards.find(x => x.uid === ACTIVE_CARD_UID) || STATE.inventory_cards[0];
+  if (!inst) { el.innerHTML = '<div class="panel">仓库暂无卡牌可修复，请先收卡！</div>'; return; }
+  ACTIVE_CARD_UID = inst.uid;
+  const c = CARDS_BY_ID[inst.card_id];
+  const refineFee = Math.max(1200, Math.round(Math.max(cardVal(inst), 2400) * 0.35));
+
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <b style="color:var(--gold)">修复与封装工坊 · 《${c.name_cn}》(${inst.uid})</b>
+      <div class="row" style="margin:10px 0">
+        <label>选卡：<select id="selCard">${STATE.inventory_cards.map(x => `<option value="${x.uid}" ${x.uid === inst.uid ? 'selected' : ''}>${x.uid} ${CARDS_BY_ID[x.card_id].name_cn} (${x.grade_key})</option>`).join('')}</select></label>
+        <label>蓝图：<select id="selBp">${STATE.unlocked_blueprints.map(bid => `<option value="${bid}" ${bid === inst.blueprint_id ? 'selected' : ''}>${BP_BY_ID[bid].name_cn}</option>`).join('')}</select></label>
+      </div>
+      <canvas id="craftCanvas" class="stage" width="480" height="150"></canvas>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="gold" id="btnStartCraft">开始 ${STATE.control_mode === 'rhythm' ? '节奏修卡 (6拍冲BL-10)' : '舒缓滑条修卡'}</button>
+        <button class="teal" id="btnHit" disabled>判定敲击！[Space]</button>
+        <button class="crimson" id="btnMaster">大师精修台 (${fmtGold(refineFee)}金 → ${inst.grade_key === '10.0' ? 'BL-10' : '10.0'})</button>
+      </div>
+      <div id="craftReveal" style="margin-top:12px"></div>
+    </div>
+    <div class="panel-dark">
+      <div style="text-align:center"><img src="${SPRITES.cards[c.card_id]}" width="144" height="192" style="border:3px solid var(--gold)" /></div>
+      <div style="margin-top:8px"><b>当前瑕疵：</b>${inst.defects.map(d => DEFECTS_BY_ID[d]?.name_cn || d).join('、') || '无（洁净）'}</div>
+      <div class="muted" style="margin-top:6px">提示：在判定光球经过金色垂直线时按下【判定敲击】或空格键。全完美可冲击 <b>BL-10 黑金满十 (×45倍)</b>！</div>
+    </div>
+  </div>`;
+
+  document.getElementById('selCard').onchange = e => { ACTIVE_CARD_UID = e.target.value; renderCraft(el); };
+  document.getElementById('selBp').onchange = e => { inst.blueprint_id = e.target.value; saveState(); };
+
+  const canvas = document.getElementById('craftCanvas'), ctx = canvas.getContext('2d');
+  let anim = null, cursorX = 0.05, dir = 1, hits = [], active = false;
+  const targetX = 0.72, tol = 0.09 + (STATE.skill_levels.rhythm_flow || 0) * 0.015;
+  function drawTrack() {
+    ctx.fillStyle = '#10182b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const tx = targetX * canvas.width, tw = tol * canvas.width;
+    ctx.fillStyle = 'rgba(242,198,78,0.22)'; ctx.fillRect(tx - tw, 24, tw * 2, 102);
+    ctx.fillStyle = '#f2c64e'; ctx.fillRect(tx - 2, 18, 4, 114);
+    ctx.fillStyle = '#7effc2'; ctx.fillRect(cursorX * canvas.width - 8, 52, 16, 46);
+    ctx.fillStyle = '#eef2fa'; ctx.font = '13px monospace';
+    ctx.fillText(`进度：${hits.length} / 6 拍`, 14, 24);
+  }
+  drawTrack();
+
+  function finishCraft() {
+    active = false; cancelAnimationFrame(anim);
+    const avg = hits.reduce((a, b) => a + b, 0) / Math.max(1, hits.length);
+    const raw = computeRawSubs(inst.defects);
+    const isTampered = raw.tampered;
+    const isBl = !isTampered && STATE.control_mode === 'rhythm' && avg >= 0.94;
+    let subs;
+    if (isBl) subs = { CTR: 10.0, CRN: 10.0, EDG: 10.0, SRF: 10.0 };
+    else if (avg >= 0.85) subs = { CTR: 9.5, CRN: 10.0, EDG: 9.5, SRF: 10.0 };
+    else subs = { CTR: 9.0, CRN: 9.0, EDG: 9.0, SRF: 9.0 };
+    const gKey = snapGrade(subs, isTampered);
+    const popC = registerPop(inst.card_id, gKey);
+    inst.defects = isTampered ? inst.defects : [];
+    inst.is_slabbed = true; inst.grade_key = gKey; inst.subgrades = subs;
+    inst.pop_count = popC; inst.is_pop1 = popC === 1;
+    STATE.reputation += (gKey === 'BL-10' ? 35 : 15);
+    saveState();
+    const rev = document.getElementById('craftReveal');
+    rev.innerHTML = `<div class="card-box ${gKey === 'BL-10' ? 'bl10' : ''}">
+      <b>PGS 盲揭评级出证：${gKey === 'BL-10' ? '★ PRISTINE 10 黑金满十！★' : 'PGS ' + gKey} ${inst.is_pop1 ? '🏆 POP 1' : ''}</b>
+      <div>CTR ${subs.CTR.toFixed(1)} | CRN ${subs.CRN.toFixed(1)} | EDG ${subs.EDG.toFixed(1)} | SRF ${subs.SRF.toFixed(1)}</div>
+      <div>最新估值：<b>${fmtGold(cardVal(inst))} 金币</b></div>
+    </div>`;
+    if (gKey === 'BL-10' || gKey === '10.0') SFX.fanfare(); else SFX.perfect();
+    renderChrome();
+  }
+
+  document.getElementById('btnStartCraft').onclick = () => {
+    hits = []; cursorX = 0.05; dir = 1; active = true;
+    document.getElementById('btnHit').disabled = false;
+    const bp = BP_BY_ID[inst.blueprint_id];
+    const spd = ((bp?.rhythm_bpm || 100) / 100) * (STATE.control_mode === 'slider' ? 0.008 : 0.013);
+    function step() {
+      if (!active) return;
+      cursorX += dir * spd;
+      if (cursorX >= 0.95) dir = -1;
+      if (cursorX <= 0.05) dir = 1;
+      drawTrack();
+      anim = requestAnimationFrame(step);
+    }
+    step();
+  };
+  document.getElementById('btnHit').onclick = () => {
+    if (!active) return;
+    const err = Math.abs(cursorX - targetX);
+    const sc = err <= tol * 0.55 ? 1.0 : (err <= tol ? 0.88 : 0.65);
+    hits.push(sc);
+    if (sc >= 0.95) SFX.perfect(); else SFX.click();
+    if (hits.length >= 6) finishCraft();
+  };
+  document.getElementById('btnMaster').onclick = () => {
+    if (inst.grade_key === 'Altered' || inst.grade_key === 'BL-10') { SFX.miss(); toast('改色卡或已达黑金满十不可再精修。'); return; }
+    if (STATE.gold < refineFee) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= refineFee;
+    const target = inst.grade_key === '10.0' ? 'BL-10' : '10.0';
+    const popC = registerPop(inst.card_id, target);
+    inst.defects = []; inst.is_slabbed = true; inst.grade_key = target; inst.pop_count = popC; inst.is_pop1 = popC === 1;
+    SFX.fanfare(); saveState(); toast(`大师精修完成！晋升为 ${target} (POP ${popC})！`); renderAll();
+  };
+}
+
+// === VIEW 6: INTERACTIVE 3D-TILT PIXEL HOLO SLAB SHOWCASE ===
+function renderShowcase(el) {
+  const c = CARDS_BY_ID[SHOWCASE.cardId] || CARDS[1];
+  const bp = BP_BY_ID[SHOWCASE.bpId] || BLUEPRINTS[1];
+  const val = calcValue(c, SHOWCASE.grade, bp, SHOWCASE.pop1 ? 1 : 12, STATE.active_market_events);
+  el.innerHTML = `<div class="grid2">
+    <div class="panel" style="text-align:center">
+      <b style="color:var(--gold)">3D 像素全息评级砖展台（移动鼠标/手指倾斜看光栅衍射！）</b>
+      <canvas id="slabCanvas" class="stage" width="380" height="470" style="margin-top:8px"></canvas>
+      <div class="row" style="justify-content:center;margin-top:8px">
+        <button class="gold" id="btnExportPng">一键下载展示海报 PNG</button>
+      </div>
+    </div>
+    <div class="panel-dark" style="display:flex;flex-direction:column;gap:10px">
+      <b style="color:var(--gold)">展品参数调节器</b>
+      <label>卡牌：<select id="shCard">${CARDS.map(x => `<option value="${x.card_id}" ${x.card_id === c.card_id ? 'selected' : ''}>${x.card_id} ${x.name_cn} [${x.rarity}]</option>`).join('')}</select></label>
+      <label>蓝图：<select id="shBp">${BLUEPRINTS.map(x => `<option value="${x.blueprint_id}" ${x.blueprint_id === bp.blueprint_id ? 'selected' : ''}>${x.name_cn}</option>`).join('')}</select></label>
+      <label>评级：<select id="shGr">${['BL-10', '10.0', '9.5', '9.0', '8.5', '7.0', 'Altered'].map(g => `<option value="${g}" ${g === SHOWCASE.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label><input type="checkbox" id="shPop" ${SHOWCASE.pop1 ? 'checked' : ''} /> 全球首张 POP 1 (×1.80)</label>
+      <div class="card-box ${SHOWCASE.grade === 'BL-10' ? 'bl10' : ''}">
+        <b>${c.name_cn} · ${SHOWCASE.grade} ${SHOWCASE.pop1 ? '🏆 POP 1' : ''}</b>
+        <div>美学蓝图：${bp.name_cn}</div>
+        <div>实时估值：<b>${fmtGold(val)} 金币</b></div>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('shCard').onchange = e => { SHOWCASE.cardId = e.target.value; renderShowcase(el); };
+  document.getElementById('shBp').onchange = e => { SHOWCASE.bpId = e.target.value; renderShowcase(el); };
+  document.getElementById('shGr').onchange = e => { SHOWCASE.grade = e.target.value; renderShowcase(el); };
+  document.getElementById('shPop').onchange = e => { SHOWCASE.pop1 = e.target.checked; renderShowcase(el); };
+
+  const canvas = document.getElementById('slabCanvas'), ctx = canvas.getContext('2d');
+  const img = new Image(); img.src = SPRITES.cards[c.card_id];
+  const borderCol = bp.shader_preset?.border_hex || '#f2c64e';
+
+  function drawSlab() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#14254d'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const tx = SHOWCASE.tiltX, ty = SHOWCASE.tiltY;
+    // Soft caustic shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillRect(72 - tx * 0.6, 44 - ty * 0.5, 240, 386);
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.transform(1 - Math.abs(tx) * 0.004, ty * 0.005, tx * 0.005, 1 - Math.abs(ty) * 0.003, 0, 0);
+
+    // Outer acrylic slab case
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#171922' : '#d8e4f0';
+    ctx.fillRect(-120, -195, 240, 390);
+    ctx.strokeStyle = borderCol; ctx.lineWidth = 6; ctx.strokeRect(-117, -192, 234, 384);
+
+    // Top 128x32 dynamic PGS pixel nameplate
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#10121a' : '#f4ebd4';
+    ctx.fillRect(-104, -180, 208, 52);
+    ctx.strokeStyle = SHOWCASE.grade === 'BL-10' ? '#f2c64e' : '#1e2230';
+    ctx.lineWidth = 2; ctx.strokeRect(-104, -180, 208, 52);
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#f2c64e' : '#1e2230';
+    ctx.font = 'bold 13px monospace'; ctx.fillText(`PGS  ${c.card_id}`, -94, -162);
+    ctx.font = '11px monospace'; ctx.fillText(c.name_cn.slice(0, 8), -94, -144);
+    for (let bx = -94; bx < 12; bx += 4) if ((bx * 7) % 3 !== 0) ctx.fillRect(bx, -138, 2, 7);
+    ctx.font = 'bold 20px monospace'; ctx.fillText(SHOWCASE.grade, 34, -148);
+    if (SHOWCASE.pop1) {
+      ctx.fillStyle = '#f2c64e'; ctx.fillRect(34, -176, 46, 14);
+      ctx.fillStyle = '#181a24'; ctx.font = 'bold 10px monospace'; ctx.fillText('POP 1', 42, -166);
+    }
+
+    // Inner pixel card art (192x256 nearest-neighbor)
+    if (img.complete) ctx.drawImage(img, -96, -112, 192, 256);
+
+    // Quantized pixel holographic sheen reacting to tilt!
+    const bands = ['#ff486c', '#ff9238', '#ffe048', '#40e8c4', '#44b2ff', '#ce62ff'];
+    const shift = Math.round((tx * 3.5 + ty * 2.2));
+    ctx.globalAlpha = SHOWCASE.grade === 'Altered' ? 0.08 : (SHOWCASE.grade === 'BL-10' ? 0.34 : 0.24);
+    for (let y = -112; y < 144; y += 8) {
+      const idx = Math.abs(Math.floor((y + shift) / 14)) % bands.length;
+      ctx.fillStyle = bands[idx];
+      ctx.fillRect(-96, y, 192, 6);
+    }
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-110 + tx * 2, -180); ctx.lineTo(-65 + tx * 2, -180);
+    ctx.lineTo(-140 + tx * 2, 180); ctx.lineTo(-175 + tx * 2, 180);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  img.onload = drawSlab; drawSlab();
+  canvas.onmousemove = e => {
+    const r = canvas.getBoundingClientRect();
+    SHOWCASE.tiltX = ((e.clientX - r.left) / r.width - 0.5) * 32;
+    SHOWCASE.tiltY = ((e.clientY - r.top) / r.height - 0.5) * 26;
+    drawSlab();
+  };
+  document.getElementById('btnExportPng').onclick = () => {
+    const a = document.createElement('a');
+    a.download = `${c.card_id}_${SHOWCASE.grade}.png`;
+    a.href = canvas.toDataURL('image/png'); a.click(); SFX.perfect();
+  };
+}
+
+// === VIEW 7: AUCTION HALL (1x/2x/4x + Skip to Hammer + Consignment) ===
+function initAuctionLots() {
+  if (AUCTION.lots.length) return;
+  AUCTION.lots = [
+    { id: 'L1', title: '1996 初版《熔核烈焰龙》G9.0', card_id: 'AC96-002', grade: '9.0', bid: 9500, step: 800, ceil: 18000, state: 'BIDDING', high: '起拍', isPlayer: false, consign: false },
+    { id: 'L2', title: '压轴孤品《错色苍焰龙》G9.5', card_id: 'ACG-027', grade: '9.5', bid: 120000, step: 6000, ceil: 240000, state: 'BIDDING', high: '起拍', isPlayer: false, consign: false },
+  ];
+}
+function renderAuction(el) {
+  initAuctionLots();
+  const lot = AUCTION.lots[AUCTION.idx];
+  const sold = lot.state === 'SOLD';
+  el.innerHTML = `<div class="panel">
+    <div class="between" style="margin-bottom:10px">
+      <b style="color:var(--gold)">金色大厅拍卖会 · 一键跳落槌</b>
+      <div class="row">${AUCTION.lots.map((l, i) => `<button class="${AUCTION.idx === i ? 'active' : ''}" data-li="${i}">拍品 ${i + 1}</button>`).join('')}</div>
+    </div>
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <img src="${SPRITES.cards[lot.card_id]}" width="120" height="160" style="border:3px solid var(--gold)" />
+      <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <b style="font-size:18px;color:var(--cream)">${lot.title}</b>
+        <div>状态：<b>${lot.state}</b> | 最高出价者：<b>${lot.high}</b></div>
+        <div style="font-size:28px;color:var(--gold);font-weight:800">${fmtGold(lot.bid)} 金币</div>
+        <div class="row">
+          <button class="gold" id="aBid" ${sold || lot.consign ? 'disabled' : ''}>举牌加价 (+${fmtGold(lot.step)})</button>
+          <label>心理上限：<input type="number" id="aCap" value="${Math.min(STATE.gold, lot.bid + lot.step * 5)}" style="width:110px" /></label>
+          <button class="crimson" id="aSkip" ${sold ? 'disabled' : ''}>一键跳至落槌 →</button>
+        </div>
+        <div class="muted">${AUCTION.msg[lot.id] || '可设心理上限并一键跳落槌，告别慢节奏等待！'}</div>
+      </div>
+    </div>
+  </div>`;
+  el.querySelectorAll('[data-li]').forEach(b => b.onclick = () => { AUCTION.idx = Number(b.dataset.li); renderAuction(el); });
+  document.getElementById('aBid').onclick = () => {
+    const nb = lot.bid + lot.step;
+    if (STATE.gold < nb) { SFX.miss(); toast('金币不足！'); return; }
+    lot.bid = nb; lot.high = '你 (掌柜)'; lot.isPlayer = true; SFX.click();
+    if (lot.bid < lot.ceil && Math.random() < 0.7) { lot.bid += lot.step; lot.high = '苏白代理'; lot.isPlayer = false; }
+    renderAuction(el);
+  };
+  document.getElementById('aSkip').onclick = () => {
+    const cap = Math.min(Number(document.getElementById('aCap').value || 0), STATE.gold);
+    if (cap >= lot.ceil) {
+      lot.bid = Math.min(cap, lot.ceil + lot.step); lot.high = '你 (掌柜)'; lot.isPlayer = true;
+      STATE.gold -= lot.bid;
+      const inst = addCard(lot.card_id, [], '金色大厅拍得', ''); inst.is_slabbed = true; inst.grade_key = lot.grade;
+      STATE.reputation += 30; AUCTION.msg[lot.id] = `🎉 拍得成功！以 ${fmtGold(lot.bid)} 金币拿下并入库！`;
+    } else {
+      lot.bid = Math.max(lot.bid, Math.min(lot.ceil, cap + lot.step)); lot.high = '星海藏家'; lot.isPlayer = false;
+      AUCTION.msg[lot.id] = `落槌！被【${lot.high}】以 ${fmtGold(lot.bid)} 金币拍走。`;
+    }
+    lot.state = 'SOLD'; SFX.hammer(); saveState(); renderAll();
+  };
+}
+
+// === VIEW 8: STARDUST GACHA ===
+function renderGacha(el) {
+  const pool = BLUEPRINTS.filter(b => b.tier === 'legacy_gacha');
+  el.innerHTML = `<div class="panel">
+    <div class="between"><b style="color:var(--gold)">星尘引航 · 传世蓝图池（只抽外观，120 抽硬保底）</b>
+    <span>持有星尘券：<b>${STATE.stardust_tickets}</b> | 保底：<b>${STATE.stardust_pity_count}/120</b></span></div>
+    <div class="row" style="margin:12px 0">
+      <button class="gold" id="g1">单抽 (1券)</button>
+      <button class="teal" id="g5">五连抽 (5券)</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">${pool.map(b => {
+      const own = STATE.unlocked_blueprints.includes(b.blueprint_id);
+      return `<div class="panel-dark between"><div class="row">
+        <span style="width:16px;height:28px;background:${b.shader_preset?.border_hex || '#f2c64e'};display:inline-block"></span>
+        <div><b>${b.name_cn}</b> [${own ? '已解锁' : '未拥有'}]<div class="muted">${b.signature_obtain_hint || ''}</div></div>
+      </div></div>`;
+    }).join('')}</div>
+  </div>`;
+  function pull(n) {
+    if (STATE.stardust_tickets < n) { SFX.miss(); toast('星尘券不足！可通过剧情、成就和升档获得。'); return; }
+    STATE.stardust_tickets -= n;
+    const msgs = [];
+    for (let i = 0; i < n; i++) {
+      STATE.stardust_pity_count++;
+      const hit = STATE.stardust_pity_count >= 120 || Math.random() < 0.08;
+      if (hit) {
+        STATE.stardust_pity_count = 0;
+        const unowned = pool.filter(b => !STATE.unlocked_blueprints.includes(b.blueprint_id));
+        const pick = (unowned.length ? unowned : pool)[Math.floor(Math.random() * (unowned.length || pool.length))];
+        if (!STATE.unlocked_blueprints.includes(pick.blueprint_id)) {
+          STATE.unlocked_blueprints.push(pick.blueprint_id); msgs.push(`★ NEW ${pick.name_cn}！`);
+        } else { STATE.gold += 3000; msgs.push(`重复 ${pick.name_cn} +3000金`); }
+        SFX.fanfare();
+      } else { STATE.gold += 600; msgs.push('星尘砂 (+600金)'); SFX.click(); }
+    }
+    saveState(); toast(msgs.join(' | ')); renderAll();
+  }
+  document.getElementById('g1').onclick = () => pull(1);
+  document.getElementById('g5').onclick = () => pull(5);
+}
+
+// === VIEW 9: MUSEUM, ACHIEVEMENTS & TOWN NPC DOSSIER ===
+function renderMuseum(el) {
+  const fest = getFestival(STATE.day);
+  const zmCard = STATE.inventory_cards.find(x => x.special_tag === 'zhouming_pencil_ming');
+  const bl10Count = STATE.inventory_cards.filter(x => x.grade_key === 'BL-10').length;
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <b style="color:var(--gold)">二楼博物馆布展（${STATE.museum_exhibit_uids.length}/6 · ${fest.name_cn}）</b>
+      <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0">${STATE.inventory_cards.map(inst => {
+        const c = CARDS_BY_ID[inst.card_id], on = STATE.museum_exhibit_uids.includes(inst.uid);
+        return `<div class="between panel-dark"><span>${c.name_cn} [${inst.grade_key}]</span>
+          <button class="${on ? 'crimson' : 'teal'}" data-ex="${inst.uid}">${on ? '撤展' : '布展'}</button></div>`;
+      }).join('') || '<span class="muted">暂无展品</span>'}</div>
+      <b style="color:var(--gold)">馆长成就殿堂</b>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${ACHIEVEMENTS.map(a => {
+        const cl = !!STATE.claimed_achievements[a.id];
+        const ok = (a.type === 'fakes' && Object.keys(STATE.discovered_fakes).length >= a.val)
+          || (a.type === 'codex' && Object.keys(STATE.discovered_cards).length >= a.val)
+          || (a.type === 'bl10' && bl10Count >= a.val)
+          || (a.type === 'tier' && STATE.shop_tier >= a.val)
+          || (a.type === 'gold' && STATE.gold >= a.val);
+        return `<div class="between panel-dark"><div><b>${a.title}</b><div class="muted">${a.desc}</div></div>
+          <button class="${ok && !cl ? 'gold' : ''}" data-ach="${a.id}" ${cl || !ok ? 'disabled' : ''}>${cl ? '已领' : (ok ? '领取!' : '未达成')}</button></div>`;
+      }).join('')}</div>
+    </div>
+    <div class="panel-dark">
+      <b style="color:var(--gold)">潮汐镇镇民档案与支线（7 位角色）</b>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${Object.entries(NPCS).map(([nid, n]) => {
+        const aff = STATE.npc_affinity[nid] || 0, cl = !!STATE.claimed_npc_gifts[nid];
+        const zmBtn = (nid === 'zhouming' && !STATE.zhouming_quest_done && zmCard) ? `<button class="crimson" id="btnZm">交付铅笔字烈焰龙 (+1.2万)</button>` : '';
+        const giftBtn = (aff >= 35 && !cl) ? `<button class="gold" data-ng="${nid}">领纪念签绘砖</button>` : '';
+        return `<div class="card-box"><div class="row">
+          <img src="${SPRITES.npcs[nid] || ''}" width="44" height="44" style="border:2px solid #1e2230" />
+          <div style="flex:1"><b>${n.name_cn}</b> · ${n.role}<div style="font-size:12px">好感度 ${aff}/35 ${cl ? '[已获签绘砖]' : ''}</div></div>
+          ${zmBtn}${giftBtn}
+        </div></div>`;
+      }).join('')}</div>
+    </div>
+  </div>`;
+  el.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => {
+    const uid = b.dataset.ex;
+    if (STATE.museum_exhibit_uids.includes(uid)) STATE.museum_exhibit_uids = STATE.museum_exhibit_uids.filter(x => x !== uid);
+    else if (STATE.museum_exhibit_uids.length < 6) STATE.museum_exhibit_uids.push(uid);
+    SFX.click(); saveState(); renderMuseum(el);
+  });
+  el.querySelectorAll('[data-ach]').forEach(b => b.onclick = () => {
+    const a = ACHIEVEMENTS.find(x => x.id === b.dataset.ach); if (!a) return;
+    STATE.claimed_achievements[a.id] = true; STATE.stardust_tickets += a.stardust; STATE.craft_points += a.cp;
+    if (a.id === 'ach_bl10_first' && !STATE.unlocked_blueprints.includes('SLAB-012')) STATE.unlocked_blueprints.push('SLAB-012');
+    SFX.fanfare(); saveState(); toast(`成就【${a.title}】已领取！`); renderAll();
+  });
+  const btnZm = document.getElementById('btnZm');
+  if (btnZm) btnZm.onclick = () => {
+    STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== zmCard.uid);
+    STATE.zhouming_quest_done = true; STATE.npc_affinity.zhouming = (STATE.npc_affinity.zhouming || 0) + 35;
+    STATE.gold += 12000; STATE.reputation += 50; STATE.stardust_tickets += 3;
+    SFX.fanfare(); saveState(); toast('周明眼眶发红地接过了童年红龙！获得 12,000 金币 + 3 星尘券！'); renderAll();
+  };
+  el.querySelectorAll('[data-ng]').forEach(b => b.onclick = () => {
+    const nid = b.dataset.ng, n = NPCS[nid];
+    STATE.claimed_npc_gifts[nid] = true;
+    const inst = addCard(n.gift_card_id || 'AC96-001', [], `${n.name_cn}纪念签绘`, 'npc_memorial_' + nid);
+    inst.is_slabbed = true; inst.grade_key = '10.0';
+    SFX.fanfare(); saveState(); toast(`收到 ${n.name_cn} 的 10.0 纪念签绘卡砖！`); renderAll();
+  });
+}
+
+function renderAll() {
+  renderChrome();
+  const el = document.getElementById('view');
+  if (TAB === 'shop') renderShop(el);
+  else if (TAB === 'appraisal') renderAppraisal(el);
+  else if (TAB === 'pack') renderPack(el);
+  else if (TAB === 'vault') renderVault(el);
+  else if (TAB === 'craft') renderCraft(el);
+  else if (TAB === 'showcase') renderShowcase(el);
+  else if (TAB === 'auction') renderAuction(el);
+  else if (TAB === 'gacha') renderGacha(el);
+  else if (TAB === 'museum') renderMuseum(el);
+}
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && TAB === 'craft') {
+    const bh = document.getElementById('btnHit');
+    if (bh && !bh.disabled) { e.preventDefault(); bh.click(); }
+  }
+});
+
+STATE = loadState();
+renderAll();
+</script>
+</body>
+</html>

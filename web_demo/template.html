@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>像素卡砖铺 (Pixel Slab Shop) — HTML5 像素全息试玩版</title>
+<style>
+  :root {
+    --bg: #151c2e;
+    --panel: #1f2b47;
+    --panel-dark: #111829;
+    --cream: #f4ebd4;
+    --ink: #1e2230;
+    --gold: #f2c64e;
+    --gold-dark: #b68422;
+    --teal: #278a7c;
+    --crimson: #c24242;
+    --border: #0e1320;
+    --text: #eef2fa;
+    --muted: #98a8c7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Courier New", "PingFang SC", "Microsoft YaHei", monospace;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  img, canvas { image-rendering: pixelated; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .hud {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: var(--panel-dark); border: 3px solid var(--gold); padding: 8px 12px;
+  }
+  .hud-title { font-weight: 800; color: var(--gold); font-size: 16px; margin-right: 6px; }
+  .pill { background: #223052; border: 2px solid var(--border); padding: 3px 8px; font-size: 12px; }
+  .pill b { color: var(--gold); }
+  .ticker {
+    background: #2b2444; border: 2px solid var(--gold); padding: 6px 10px;
+    color: #ffe699; font-size: 12px;
+  }
+  .nav {
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  button {
+    cursor: pointer; font-family: inherit; font-weight: 700; font-size: 12px;
+    border: 2px solid var(--border); padding: 7px 11px; color: var(--text);
+    background: var(--panel); transition: transform 0.06s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.active { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); }
+  button.gold { background: var(--gold); color: var(--ink); border-color: var(--gold-dark); }
+  button.teal { background: var(--teal); color: #fff; }
+  button.crimson { background: var(--crimson); color: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 3px solid var(--border); padding: 12px; }
+  .panel-dark { background: var(--panel-dark); border: 3px solid var(--border); padding: 12px; }
+  .card-box {
+    background: var(--cream); color: var(--ink); border: 2px solid var(--border);
+    padding: 10px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .card-box.bl10 { background: #181a24; color: var(--gold); border: 3px solid var(--gold); }
+  .visitors { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .badge {
+    display: inline-block; padding: 2px 6px; font-size: 11px; font-weight: 700;
+    color: #fff; border: 1px solid var(--border);
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .toast {
+    background: #173c36; border: 2px solid var(--teal); color: #a7ffe8;
+    padding: 7px 10px; font-size: 12px;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(10, 14, 24, 0.82);
+    display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal {
+    max-width: 720px; width: 100%; background: var(--cream); color: var(--ink);
+    border: 4px solid var(--gold); padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  canvas.stage { display: block; margin: 0 auto; background: #10182b; border: 3px solid var(--gold); cursor: crosshair; max-width: 100%; }
+  select, input[type="number"], input[type="range"] {
+    background: var(--panel-dark); color: var(--text); border: 2px solid var(--gold-dark);
+    padding: 4px 6px; font-family: inherit; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hud" id="hud"></div>
+  <div class="ticker" id="ticker"></div>
+  <div class="nav" id="nav"></div>
+  <div class="toast" id="toast">欢迎来到潮汐镇南街 14 号《像素卡砖铺》！点击【剧情】或接待今日客牌开始营业。</div>
+  <div id="view"></div>
+</div>
+<div id="modalRoot"></div>
+
+<script>
+const GAME_DATA = __GAME_DATA_JSON__;
+const SPRITES = __SPRITES_JSON__;
+
+// === Retro WebAudio Chiptune SFX ===
+const SFX = (() => {
+  let ctx = null;
+  function ensure() {
+    if (!ctx && (window.AudioContext || window.webkitAudioContext)) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur = 0.08, type = 'square', vol = 0.07, delay = 0) {
+    const c = ensure(); if (!c) return;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, c.currentTime + delay);
+    g.gain.setValueAtTime(vol, c.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(c.currentTime + delay); o.stop(c.currentTime + delay + dur + 0.02);
+  }
+  return {
+    click: () => tone(520, 0.05, 'square', 0.05),
+    spot: () => { tone(660, 0.06, 'triangle', 0.08, 0); tone(990, 0.11, 'square', 0.07, 0.05); },
+    perfect: () => { tone(784, 0.07, 'triangle', 0.08, 0); tone(1046, 0.1, 'triangle', 0.08, 0.05); },
+    miss: () => tone(190, 0.12, 'sawtooth', 0.07),
+    fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', 0.09, i * 0.09)),
+    hammer: () => { tone(160, 0.09, 'square', 0.1, 0); tone(110, 0.16, 'triangle', 0.1, 0.08); },
+    flip: (i) => tone(440 + i * 95, 0.08, 'triangle', 0.07),
+  };
+})();
+
+// === Canonical Data Indexing ===
+const CARDS = GAME_DATA.cards.cards;
+const CARDS_BY_ID = Object.fromEntries(CARDS.map(c => [c.card_id, c]));
+const RARITIES = GAME_DATA.cards.rarities;
+const DEFECTS_BY_ID = Object.fromEntries(GAME_DATA.defects.defects.map(d => [d.defect_id, d]));
+const TOOLS = GAME_DATA.defects.tools;
+const BLUEPRINTS = GAME_DATA.blueprints.blueprints;
+const BP_BY_ID = Object.fromEntries(BLUEPRINTS.map(b => [b.blueprint_id, b]));
+const GRADE_MULTS = GAME_DATA.economy.grade_multipliers;
+const POP_MULTS = GAME_DATA.economy.pop_multipliers;
+const SHOP_TIERS = GAME_DATA.economy.shop_tiers;
+const SEALED_PACKS = GAME_DATA.economy.sealed_packs;
+const MARKET_EVENTS = GAME_DATA.economy.market_ticker_events || [];
+const NPCS = GAME_DATA.dialogues.npcs;
+const STORY_EVENTS = GAME_DATA.dialogues.events;
+
+const FESTIVALS = [
+  { id: 'spring_genesis', name_cn: '春季创世初版展', range: [1, 10], bonus_faction: 'verdant', bonus_era: 1, mult: 1.30 },
+  { id: 'summer_beach', name_cn: '夏季海滨卡节', range: [11, 20], bonus_faction: 'tide', bonus_era: 3, mult: 1.35 },
+  { id: 'autumn_worlds', name_cn: '秋季世锦赛周', range: [21, 30], bonus_faction: 'ember', bonus_era: 2, mult: 1.40 },
+  { id: 'halloween_alt', name_cn: '万圣暗黑异画夜', range: [31, 40], bonus_faction: 'astral', bonus_era: 4, mult: 1.45 },
+  { id: 'winter_box', name_cn: '冬季典藏礼盒季', range: [41, 50], bonus_faction: 'ember', bonus_era: 5, mult: 1.50 },
+  { id: 'newyear_grail', name_cn: '跨年孤品盛典', range: [51, 60], bonus_faction: 'astral', bonus_era: 6, mult: 1.60 },
+];
+const ACHIEVEMENTS = [
+  { id: 'ach_first_spot', title: '火眼金睛 · 铜', desc: '识破 1 类假卡/补边', type: 'fakes', val: 1, stardust: 2, cp: 1 },
+  { id: 'ach_collector_5', title: '初窥门径 · 铜', desc: '图鉴收录 5 种卡牌', type: 'codex', val: 5, stardust: 2, cp: 1 },
+  { id: 'ach_bl10_first', title: '黑金传说 · 金', desc: '封出首张 BL-10 (解锁SLAB-012)', type: 'bl10', val: 1, stardust: 8, cp: 2 },
+  { id: 'ach_tier2', title: '街角名店 · 银', desc: '店铺升至 2 档', type: 'tier', val: 2, stardust: 4, cp: 2 },
+  { id: 'ach_millionaire', title: '百万掌柜 · 银', desc: '持有金币突破 100 万', type: 'gold', val: 1000000, stardust: 6, cp: 2 },
+];
+const DEFECT_HOTSPOTS = {
+  inked_edge: { x: 0.16, y: 0.78 }, surface_grime: { x: 0.52, y: 0.44 },
+  crease_shallow: { x: 0.68, y: 0.36 }, edge_whitening: { x: 0.86, y: 0.24 },
+  no_black_core: { x: 0.50, y: 0.54 }, rosette_missing: { x: 0.42, y: 0.32 },
+  reprint_spoof: { x: 0.50, y: 0.88 },
+};
+
+// === Exact Valuation & Grading Math (1:1 Parity with Godot & Lua) ===
+function fmtGold(n) {
+  n = Math.round(n || 0);
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + ' 亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(2) + ' 万';
+  return n.toLocaleString('en-US');
+}
+function popMult(pop) {
+  if (pop <= 1) return POP_MULTS.pop_1;
+  if (pop <= 5) return POP_MULTS.pop_2_to_5;
+  if (pop <= 20) return POP_MULTS.pop_6_to_20;
+  return POP_MULTS.pop_gt_20;
+}
+function calcValue(card, gradeKey, bp, popCount, events) {
+  if (!card) return 0;
+  const baseVal = Number(card.base_value || 0);
+  const edMult = Number(card.edition_mult || 1.0);
+  const rMult = Number((RARITIES[card.rarity] && RARITIES[card.rarity].craft_mult) || 1.0);
+  const gMult = Number(GRADE_MULTS[gradeKey] ?? 1.0);
+  const pMult = (gradeKey === '10.0' || gradeKey === 'BL-10') ? popMult(popCount || 99) : 1.0;
+  let bpMult = 1.0;
+  if (gradeKey !== 'Altered' && bp && bp.resonance_tag) {
+    const t = bp.resonance_tag;
+    if (t === card.faction || t === ('era_' + card.era) || t === card.slab_form || t === card.rarity) {
+      bpMult = Number(bp.resonance_bonus || 1.0);
+    }
+  }
+  let mMult = 1.0;
+  (events || []).forEach(ev => {
+    if (ev.filter_key && card[ev.filter_key] === ev.filter_val) {
+      mMult *= Number(ev.mult || 1.0);
+    }
+  });
+  return Math.round(baseVal * edMult * rMult * gMult * pMult * mMult * bpMult);
+}
+function computeRawSubs(defects) {
+  const s = { CTR: 9.5, CRN: 9.5, EDG: 9.5, SRF: 9.5, tampered: false };
+  (defects || []).forEach(did => {
+    const d = DEFECTS_BY_ID[did]; if (!d) return;
+    if (d.counterfeit_flag || d.category === 'tampered' || d.category === 'counterfeit') s.tampered = true;
+    const pen = d.subgrade_penalty || {};
+    for (const k of ['CTR', 'CRN', 'EDG', 'SRF']) s[k] = Math.max(5.5, s[k] + (pen[k] || 0));
+  });
+  return s;
+}
+function snapGrade(subs, tampered) {
+  if (tampered) return 'Altered';
+  const vals = [subs.CTR, subs.CRN, subs.EDG, subs.SRF];
+  if (vals.every(v => v >= 10.0)) return 'BL-10';
+  const minV = Math.min(...vals), avg = vals.reduce((a, b) => a + b, 0) / 4;
+  const snapped = Math.max(6.0, Math.min(10.0, Math.round(Math.min(avg, minV + 0.5) * 2) / 2));
+  return snapped.toFixed(1);
+}
+
+// === Persistent State (Save v3 in localStorage) ===
+const SAVE_KEY = 'pixel_slab_shop_save_v3';
+let STATE = null;
+let TAB = 'shop';
+let ACTIVE_VISITOR_ID = '';
+let ACTIVE_CARD_UID = '';
+let APPRAISAL = null;
+let PACK_RUN = null;
+let CRAFT = null;
+let AUCTION = { lots: [], idx: 0, speed: 1, running: false, timer: null, msg: {} };
+let SHOWCASE = { cardId: 'AC96-002', bpId: 'SLAB-002', grade: 'BL-10', pop1: true, tiltX: 10, tiltY: -8, grime: 0, crease: 0, polish: 1 };
+
+function defaultState() {
+  const st = {
+    save_version: 3, day: 1, weekday: 1, shop_tier: 1, gold: 4500, reputation: 0,
+    stardust_tickets: 4, craft_points: 2, control_mode: 'rhythm',
+    unlocked_tools: ['loupe_40x', 'raking_light'],
+    unlocked_blueprints: ['SLAB-001', 'SLAB-002', 'SLAB-003'],
+    skill_levels: { steady_hand: 0, rhythm_flow: 0, eagle_eye: 0, auction_intel: 0 },
+    inventory_cards: [], pop_registry: {}, discovered_cards: {}, discovered_fakes: {},
+    active_market_events: [], stardust_pity_count: 0, museum_exhibit_uids: [],
+    npc_affinity: {}, completed_story_events: {}, claimed_achievements: {},
+    claimed_npc_gifts: {}, zhouming_quest_done: false, next_uid: 1, daily_visitors: [],
+  };
+  return st;
+}
+function saveState() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(STATE)); } catch (_) {} }
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.save_version === 3) return Object.assign(defaultState(), p);
+    }
+  } catch (_) {}
+  const s = defaultState();
+  STATE = s;
+  addCard('AC96-005', ['surface_grime'], '初始收藏', '');
+  rollMarketEvents();
+  rollDailyVisitors();
+  saveState();
+  return s;
+}
+function addCard(cardId, defects, origin = '收卡', specialTag = '') {
+  const raw = computeRawSubs(defects);
+  const inst = {
+    uid: 'CARD-' + String(STATE.next_uid++).padStart(4, '0'),
+    card_id: cardId, defects: [...(defects || [])],
+    subgrades: { CTR: raw.CTR, CRN: raw.CRN, EDG: raw.EDG, SRF: raw.SRF },
+    grade_key: snapGrade(raw, raw.tampered), is_slabbed: false, blueprint_id: 'SLAB-001',
+    pop_count: 99, is_pop1: false, origin, special_tag: specialTag, acquired_day: STATE.day,
+  };
+  STATE.inventory_cards.push(inst);
+  STATE.discovered_cards[cardId] = true;
+  saveState();
+  return inst;
+}
+function registerPop(cardId, gKey) {
+  const k = cardId + '|' + gKey;
+  STATE.pop_registry[k] = (STATE.pop_registry[k] || 0) + 1;
+  return STATE.pop_registry[k];
+}
+function cardVal(inst) {
+  return calcValue(CARDS_BY_ID[inst.card_id], inst.grade_key, BP_BY_ID[inst.blueprint_id], inst.pop_count, STATE.active_market_events);
+}
+function getFestival(day) {
+  const cd = ((day - 1) % 60) + 1;
+  return FESTIVALS.find(f => cd >= f.range[0] && cd <= f.range[1]) || FESTIVALS[0];
+}
+function rollMarketEvents() {
+  const pool = [...MARKET_EVENTS].sort(() => Math.random() - 0.5);
+  STATE.active_market_events = pool.slice(0, 2);
+}
+function rollDailyVisitors() {
+  const vs = [];
+  if (STATE.day === 1) {
+    vs.push({
+      id: 'V-D1-LINWEI', type: 'seller', npc: 'linwei', title: '林薇 · 初版《深渊海皇》',
+      sub: '一口价 2,200 金币（提示：用 365nm 紫外灯扫左下卡边！）',
+      card_id: 'AC96-004', defects: ['inked_edge', 'edge_whitening'], ask: 2200, done: false,
+    });
+  } else {
+    const c = CARDS[Math.floor(Math.random() * Math.min(18, CARDS.length))];
+    const isTrap = Math.random() < 0.45;
+    const defs = isTrap ? ['inked_edge', 'surface_grime'] : ['surface_grime', 'crease_shallow'];
+    const ask = Math.max(600, Math.round(calcValue(c, '8.0', null, 99, STATE.active_market_events) * 0.9));
+    vs.push({
+      id: 'V-S1-' + STATE.day, type: 'seller', npc: isTrap ? 'linwei' : 'akai',
+      title: `${isTrap ? '林薇' : '阿凯'} · 《${c.name_cn}》`,
+      sub: `报价 ${fmtGold(ask)} 金币，移动鉴卡镜头查清瑕疵再成交！`,
+      card_id: c.card_id, defects: defs, ask, done: false,
+    });
+  }
+  vs.push({
+    id: 'V-PACK-' + STATE.day, type: 'pack', npc: 'laowu', title: '老吴 · 1996 古董盲包摊',
+    sub: '3 包同台（1重1轻1重封假包），紫外查胶 + 0.01g 电子秤挑重包！',
+    pack_id: STATE.shop_tier >= 2 ? 'PACK-WYR99' : 'PACK-GEN96', done: false,
+  });
+  const ordCard = CARDS[Math.floor(Math.random() * 6)];
+  const ordReward = Math.round(calcValue(ordCard, '9.0', null, 99, STATE.active_market_events) * 1.35);
+  vs.push({
+    id: 'V-ORD-' + STATE.day, type: 'order', npc: 'xiaoli', title: `收藏家订单 · 《${ordCard.name_cn}》`,
+    sub: `需求：已封评级砖 ≥ 8.5 分 · 报酬 ${fmtGold(ordReward)} 金币`,
+    card_id: ordCard.card_id, min_grade: 8.5, reward: ordReward, done: false,
+  });
+  const needZm = STATE.day >= 2 && !STATE.zhouming_quest_done && STATE.completed_story_events['day2_zhouming'] && !STATE.inventory_cards.some(x => x.special_tag === 'zhouming_pencil_ming');
+  vs.push({
+    id: 'V-JUNK-' + STATE.day, type: 'junk', npc: needZm ? 'zhouming' : 'chen',
+    title: needZm ? '旧货箱 · 泛黄鞋盒卡堆' : '每日免费旧货箱',
+    sub: needZm ? '夹缝里似乎有张背面带铅笔字「明」的 1996 烈焰龙…' : '免费翻捡 1 张复古旧卡，适合练手修复。',
+    card_id: needZm ? 'AC96-001' : CARDS[Math.floor(Math.random() * 8)].card_id,
+    special_tag: needZm ? 'zhouming_pencil_ming' : '', done: false,
+  });
+  STATE.daily_visitors = vs;
+}
+function toast(msg) { document.getElementById('toast').textContent = msg; }
+function getNextStory() { return STORY_EVENTS.find(e => (e.day || 1) <= STATE.day && !STATE.completed_story_events[e.event_id]) || null; }
+
+// === Story Modal with Pixel Portrait & Typewriter ===
+let storyTimer = null;
+function openStory(ev) {
+  if (!ev) return;
+  let lineIdx = 0, charIdx = 0;
+  const root = document.getElementById('modalRoot');
+  function renderStep() {
+    clearInterval(storyTimer);
+    const ln = ev.lines[lineIdx];
+    const npcId = Object.keys(NPCS).find(k => NPCS[k].name_cn === ln.speaker) || ev.npc_id;
+    const isLast = lineIdx >= ev.lines.length - 1;
+    root.innerHTML = `<div class="modal-backdrop"><div class="modal">
+      <div class="between"><b>第 ${ev.day} 天剧情 · ${ev.title}</b><span style="font-size:12px;color:#556">${lineIdx + 1}/${ev.lines.length}</span></div>
+      <div style="background:#278a7c;color:#fff;padding:5px 8px;font-size:12px">操作提示：${ev.ui_tip}</div>
+      <div class="row" style="align-items:flex-start;background:#fffbf0;border:2px solid #1e2230;padding:12px">
+        <img src="${SPRITES.npcs[npcId] || ''}" width="84" height="84" style="border:2px solid #b68422;background:#111" />
+        <div style="flex:1">
+          <div style="font-weight:800;color:#a83820;margin-bottom:6px">${ln.speaker}</div>
+          <div id="twText" style="min-height:60px"></div>
+        </div>
+      </div>
+      <div id="storyBtns" class="row"></div>
+    </div></div>`;
+    const tw = document.getElementById('twText');
+    const btns = document.getElementById('storyBtns');
+    charIdx = 0;
+    function showBtns() {
+      clearInterval(storyTimer);
+      tw.textContent = ln.text;
+      if (!isLast) {
+        btns.innerHTML = `<button class="gold" id="btnStoryNext">继续 →</button>`;
+        document.getElementById('btnStoryNext').onclick = () => { SFX.click(); lineIdx++; renderStep(); };
+      } else {
+        btns.innerHTML = ev.choices.map((c, i) => `<button class="gold" data-ci="${i}">${c.label}</button>`).join('');
+        btns.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const ch = ev.choices[Number(b.dataset.ci)];
+          STATE.completed_story_events[ev.event_id] = true;
+          if (ev.npc_id) STATE.npc_affinity[ev.npc_id] = (STATE.npc_affinity[ev.npc_id] || 0) + (ch.affinity || 0);
+          STATE.reputation += (ch.rep || 0);
+          STATE.gold += (ch.gold_delta || 0);
+          STATE.stardust_tickets += (ch.stardust || 0);
+          if (ch.unlock_blueprint && !STATE.unlocked_blueprints.includes(ch.unlock_blueprint)) {
+            STATE.unlocked_blueprints.push(ch.unlock_blueprint);
+          }
+          SFX.perfect(); saveState(); root.innerHTML = '';
+          toast(`完成剧情【${ev.title}】！奖励已发放。`);
+          renderAll();
+        });
+      }
+    }
+    storyTimer = setInterval(() => {
+      charIdx += 2;
+      tw.textContent = ln.text.slice(0, charIdx);
+      if (charIdx >= ln.text.length) showBtns();
+    }, 28);
+    tw.onclick = showBtns;
+  }
+  renderStep();
+}
+
+// === Render Top HUD, Ticker & Nav ===
+function renderChrome() {
+  const tier = SHOP_TIERS.find(t => t.tier === STATE.shop_tier) || SHOP_TIERS[0];
+  const fest = getFestival(STATE.day);
+  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  document.getElementById('hud').innerHTML = `
+    <span class="hud-title">像素卡砖铺 v1.2</span>
+    <span class="pill">第 <b>${STATE.day}</b> 天 (${weekdays[STATE.weekday - 1]})</span>
+    <span class="pill">T${STATE.shop_tier} ${tier.name_cn}</span>
+    <span class="pill">金币 <b>${fmtGold(STATE.gold)}</b></span>
+    <span class="pill">声望 <b>${STATE.reputation}</b></span>
+    <span class="pill">星尘券 <b>${STATE.stardust_tickets}</b></span>
+    <span class="pill">匠心点 <b>${STATE.craft_points}</b></span>
+    <span class="pill">特展：<b>${fest.name_cn}</b></span>`;
+  document.getElementById('ticker').textContent = '本周行情：' + (STATE.active_market_events.map(e => e.headline || e.event_id).join('  |  ') || '市场平稳');
+
+  const tabs = [
+    ['shop', '店铺营业'], ['vault', `仓库 (${STATE.inventory_cards.length})`],
+    ['craft', '修复工坊'], ['showcase', '3D 全息展厅'],
+    ['auction', '金色大厅拍卖'], ['gacha', '星尘蓝图池'], ['museum', '博物馆与档案'],
+  ];
+  const nav = document.getElementById('nav');
+  nav.innerHTML = tabs.map(([id, label]) => `<button class="${TAB === id ? 'active' : ''}" data-tab="${id}">${label}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => {
+    SFX.click(); TAB = b.dataset.tab; renderAll();
+  });
+}
+
+// === VIEW 1: SHOP HUB ===
+function renderShop(el) {
+  const story = getNextStory();
+  const nextTier = SHOP_TIERS.find(t => t.tier === STATE.shop_tier + 1);
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <div class="between" style="margin-bottom:10px">
+        <b style="color:var(--gold);font-size:15px">今日门前客牌</b>
+        <div class="row">
+          ${story ? `<button class="crimson" id="btnStory">★ 剧情：${story.title}</button>` : ''}
+          <button class="gold" id="btnNextDay">打烊 · 进入明天 →</button>
+        </div>
+      </div>
+      <div class="visitors" id="visGrid"></div>
+    </div>
+    <div class="panel-dark">
+      <b style="color:var(--gold)">手艺技能树 / 工具与蓝图采购</b>
+      <div class="row" style="margin:8px 0">
+        <button class="${STATE.control_mode === 'rhythm' ? 'teal' : ''}" id="mRhy">节奏音游 (冲BL-10)</button>
+        <button class="${STATE.control_mode === 'slider' ? 'teal' : ''}" id="mSld">舒缓滑条 (零门槛)</button>
+      </div>
+      <div id="skillList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+      <div id="shopList" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+      <div class="row">
+        ${nextTier ? `<button class="gold" id="btnTier" style="flex:1">升至 T${nextTier.tier} (${fmtGold(nextTier.upgrade_cost)}金 / ${nextTier.rep_required}声望)</button>` : '<span class="muted">已满级 T5 秘境殿堂博物馆</span>'}
+        <button class="crimson" id="btnReset">重开新档</button>
+      </div>
+    </div>
+  </div>`;
+
+  if (story) document.getElementById('btnStory').onclick = () => { SFX.click(); openStory(story); };
+  document.getElementById('btnNextDay').onclick = () => {
+    SFX.click();
+    let msg = [];
+    if (STATE.museum_exhibit_uids.length > 0) {
+      const fest = getFestival(STATE.day);
+      let pts = 0;
+      STATE.museum_exhibit_uids.forEach(uid => {
+        const inst = STATE.inventory_cards.find(x => x.uid === uid); if (!inst) return;
+        const c = CARDS_BY_ID[inst.card_id];
+        let p = inst.grade_key === 'BL-10' ? 450 : (inst.grade_key === '10.0' ? 260 : 120);
+        if (c && (c.faction === fest.bonus_faction || c.era === fest.bonus_era)) p = Math.round(p * fest.mult);
+        pts += p;
+      });
+      const inc = Math.round(pts * STATE.shop_tier * 2.5);
+      STATE.gold += inc; msg.push(`博物馆门票 +${fmtGold(inc)}`);
+    }
+    STATE.day++; STATE.weekday = (STATE.weekday % 7) + 1;
+    if (STATE.weekday === 1) { rollMarketEvents(); msg.push('周一卡价行情刷新'); }
+    rollDailyVisitors(); saveState();
+    toast(`进入第 ${STATE.day} 天！` + (msg.length ? ' ' + msg.join(' | ') : ' 已自动存档。'));
+    renderAll();
+  };
+  document.getElementById('mRhy').onclick = () => { STATE.control_mode = 'rhythm'; saveState(); renderAll(); };
+  document.getElementById('mSld').onclick = () => { STATE.control_mode = 'slider'; saveState(); renderAll(); };
+  document.getElementById('btnReset').onclick = () => { localStorage.removeItem(SAVE_KEY); STATE = loadState(); toast('已重置为第 1 天新档！'); renderAll(); };
+  if (nextTier) {
+    document.getElementById('btnTier').onclick = () => {
+      if (STATE.gold < nextTier.upgrade_cost || STATE.reputation < nextTier.rep_required) {
+        SFX.miss(); toast('金币或声望不足，暂时无法升档。'); return;
+      }
+      STATE.gold -= nextTier.upgrade_cost; STATE.shop_tier++; STATE.stardust_tickets += 2; STATE.craft_points++;
+      SFX.fanfare(); saveState(); toast(`恭喜升级至 T${STATE.shop_tier} ${nextTier.name_cn}！`); renderAll();
+    };
+  }
+
+  const vg = document.getElementById('visGrid');
+  STATE.daily_visitors.forEach(v => {
+    const tagMap = { seller: ['鉴宝收卡', '#b83b32'], pack: ['盲包赌石', '#7a3eb8'], order: ['收藏家订单', '#2b8a60'], junk: ['每日旧货', '#c86422'] };
+    const [tTxt, tCol] = tagMap[v.type];
+    const div = document.createElement('div');
+    div.className = 'card-box';
+    div.style.opacity = v.done ? '0.62' : '1';
+    div.innerHTML = `<div class="row">
+      <img src="${SPRITES.npcs[v.npc] || ''}" width="42" height="42" style="border:2px solid #1e2230" />
+      <div style="flex:1">
+        <span class="badge" style="background:${tCol}">${tTxt}</span>
+        <div style="font-weight:800;margin-top:2px">${v.title}</div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:#444b5e;flex:1">${v.sub}</div>
+    <div id="vact-${v.id}"></div>`;
+    vg.appendChild(div);
+    const act = div.querySelector(`#vact-${v.id}`);
+    if (v.done) {
+      act.innerHTML = `<b style="color:#266d4e;font-size:12px">✓ ${v.outcome || '已完成'}</b>`;
+    } else if (v.type === 'seller') {
+      const b = document.createElement('button'); b.className = 'gold'; b.textContent = '请入鉴宝柜台 →';
+      b.onclick = () => {
+        SFX.click();
+        APPRAISAL = { visitor: v, price: v.ask, patience: 5, tool: 'loupe_40x', spotted: [], cursor: { x: 0.5, y: 0.5 } };
+        TAB = 'appraisal'; renderAll();
+      };
+      act.appendChild(b);
+    } else if (v.type === 'pack') {
+      const b = document.createElement('button'); b.className = 'teal'; b.textContent = '前往称重挑包 →';
+      b.onclick = () => { SFX.click(); startPackRun(v); TAB = 'pack'; renderAll(); };
+      act.appendChild(b);
+    } else if (v.type === 'order') {
+      const match = STATE.inventory_cards.find(c => c.card_id === v.card_id && c.is_slabbed && (c.grade_key === 'BL-10' || parseFloat(c.grade_key) >= v.min_grade));
+      const b = document.createElement('button'); b.className = match ? 'gold' : ''; b.disabled = !match;
+      b.textContent = match ? `交付 ${match.uid} (+${fmtGold(v.reward)})` : '仓库暂无达标评级砖';
+      b.onclick = () => {
+        STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== match.uid);
+        STATE.gold += v.reward; STATE.reputation += 25; v.done = true; v.outcome = `交付 +${fmtGold(v.reward)}`;
+        SFX.fanfare(); saveState(); toast(`订单交付成功！入账 ${fmtGold(v.reward)} 金币！`); renderAll();
+      };
+      act.appendChild(b);
+    } else if (v.type === 'junk') {
+      const b = document.createElement('button'); b.className = 'teal'; b.textContent = '免费翻箱淘宝';
+      b.onclick = () => {
+        const inst = addCard(v.card_id, ['surface_grime'], '旧货箱', v.special_tag || '');
+        v.done = true; v.outcome = `获得《${CARDS_BY_ID[v.card_id].name_cn}》`;
+        SFX.spot(); saveState();
+        toast(`翻箱获得《${CARDS_BY_ID[v.card_id].name_cn}》${v.special_tag ? '（★背面有铅笔字「明」！）' : ''}，已入库！`);
+        renderAll();
+      };
+      act.appendChild(b);
+    }
+  });
+
+  const skillMeta = [
+    ['steady_hand', '手稳防爆', '扩宽判定区'], ['rhythm_flow', '律动节奏', '增宽完美窗口'],
+    ['eagle_eye', '鹰眼扫查', '扩大镜圈半径'], ['auction_intel', '拍卖人脉', '侦察AI封顶价'],
+  ];
+  document.getElementById('skillList').innerHTML = skillMeta.map(([k, n, d]) => {
+    const lv = STATE.skill_levels[k] || 0;
+    return `<div class="between" style="font-size:12px"><span>${n} Lv.${lv}/5 <span class="muted">(${d})</span></span>
+      <button class="${STATE.craft_points > 0 && lv < 5 ? 'gold' : ''}" data-sk="${k}" ${STATE.craft_points <= 0 || lv >= 5 ? 'disabled' : ''}>+1</button></div>`;
+  }).join('');
+  document.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => {
+    STATE.craft_points--; STATE.skill_levels[b.dataset.sk]++; SFX.perfect(); saveState(); renderAll();
+  });
+
+  const items = [];
+  Object.entries(TOOLS).forEach(([tid, t]) => {
+    if (!STATE.unlocked_tools.includes(tid) && t.cost > 0) items.push({ kind: 'tool', id: tid, name: `工具：${t.name_cn}`, cost: t.cost });
+  });
+  BLUEPRINTS.filter(b => b.cost && !STATE.unlocked_blueprints.includes(b.blueprint_id)).slice(0, 4).forEach(b => {
+    items.push({ kind: 'bp', id: b.blueprint_id, name: `蓝图：${b.name_cn}`, cost: b.cost });
+  });
+  document.getElementById('shopList').innerHTML = items.map(it => `<div class="between" style="font-size:12px">
+    <span>${it.name}</span><button class="teal" data-buy="${it.kind}:${it.id}:${it.cost}">${fmtGold(it.cost)} 金</button></div>`).join('') || '<span class="muted">当前档位工具与基础蓝图已购齐。</span>';
+  document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+    const [k, id, costS] = b.dataset.buy.split(':'); const cost = Number(costS);
+    if (STATE.gold < cost) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= cost;
+    if (k === 'tool') STATE.unlocked_tools.push(id); else STATE.unlocked_blueprints.push(id);
+    SFX.perfect(); saveState(); toast('购买解锁成功！'); renderAll();
+  });
+}
+
+// === VIEW 2: APPRAISAL COUNTER (UV Hotspot Scan + 识破) ===
+function renderAppraisal(el) {
+  if (!APPRAISAL) { TAB = 'shop'; renderAll(); return; }
+  const a = APPRAISAL, c = CARDS_BY_ID[a.visitor.card_id];
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <div class="between" style="margin-bottom:8px">
+        <b style="color:var(--gold)">鉴宝柜台 · 《${c.name_cn}》(${c.era}代 ${c.rarity})</b>
+        <button id="btnBackShop">← 返回店铺</button>
+      </div>
+      <canvas id="appCanvas" class="stage" width="288" height="384"></canvas>
+      <div class="row" style="justify-content:center;margin-top:8px" id="toolRow"></div>
+    </div>
+    <div class="panel-dark" style="display:flex;flex-direction:column;gap:10px">
+      <div class="row"><img src="${SPRITES.npcs[a.visitor.npc] || ''}" width="48" height="48" style="border:2px solid var(--gold)" />
+      <div><b>${a.visitor.title}</b><div class="muted">当前报价：<b style="color:var(--gold);font-size:18px">${fmtGold(a.price)}</b> 金币 | 耐心 ${a.patience}/5</div></div></div>
+      <div id="radarHint" class="toast">在左侧卡面上移动鼠标/手指扫描！当前镜头：${TOOLS[a.tool].name_cn}</div>
+      <div><b>已扫出破绽 (${a.spotted.length})：</b><div id="spottedList" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div></div>
+      <div class="row">
+        <button class="teal" id="btnQuickScan">辅助全卡快扫</button>
+        <button class="gold" id="btnBuyCard">成交收卡 (-${fmtGold(a.price)})</button>
+        <button class="crimson" id="btnPassCard">婉拒送客</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('btnBackShop').onclick = () => { TAB = 'shop'; renderAll(); };
+  const tr = document.getElementById('toolRow');
+  STATE.unlocked_tools.forEach(tid => {
+    const b = document.createElement('button');
+    b.className = a.tool === tid ? 'active' : '';
+    b.textContent = TOOLS[tid].name_cn;
+    b.onclick = () => { SFX.click(); a.tool = tid; renderAppraisal(el); };
+    tr.appendChild(b);
+  });
+
+  const canvas = document.getElementById('appCanvas'), ctx = canvas.getContext('2d');
+  const img = new Image(); img.src = SPRITES.cards[c.card_id];
+  const radius = 0.16 + (STATE.skill_levels.eagle_eye || 0) * 0.035;
+
+  function drawLens() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img.complete) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const lx = a.cursor.x * canvas.width, ly = a.cursor.y * canvas.height, lr = radius * canvas.width;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.clip();
+    if (a.tool === 'uv_365nm') { ctx.fillStyle = 'rgba(80, 20, 180, 0.45)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    else if (a.tool === 'raking_light') { ctx.fillStyle = 'rgba(255, 224, 140, 0.28)'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    a.visitor.defects.forEach(did => {
+      const def = DEFECTS_BY_ID[did]; const hs = DEFECT_HOTSPOTS[did] || { x: 0.5, y: 0.5 };
+      const canSee = (def.detected_by || []).includes(a.tool);
+      if (canSee) {
+        const hx = hs.x * canvas.width, hy = hs.y * canvas.height;
+        const isFake = def.counterfeit_flag || def.category === 'tampered' || def.category === 'counterfeit';
+        ctx.fillStyle = isFake ? '#ff38ff' : '#ffe066';
+        ctx.fillRect(hx - 10, hy - 10, 20, 20);
+        if (Math.hypot(a.cursor.x - hs.x, a.cursor.y - hs.y) <= radius && !a.spotted.includes(did)) {
+          a.spotted.push(did);
+          if (isFake) STATE.discovered_fakes[did] = true;
+          const disc = Number(def.spot_haggle_discount || (isFake ? 0.65 : 0.22));
+          a.price = Math.max(200, Math.round(a.price * (1 - disc)));
+          SFX.spot();
+          toast(`「识破！」检出【${def.name_cn}】，报价骤降至 ${fmtGold(a.price)} 金币！`);
+          updateSpotted();
+        }
+      }
+    });
+    ctx.restore();
+    ctx.strokeStyle = a.tool === 'uv_365nm' ? '#c86cff' : '#f2c64e';
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.stroke();
+  }
+  function updateSpotted() {
+    document.getElementById('spottedList').innerHTML = a.spotted.map(did => {
+      const d = DEFECTS_BY_ID[did];
+      const isFake = d.counterfeit_flag || d.category === 'tampered' || d.category === 'counterfeit';
+      return `<div class="badge" style="background:${isFake ? '#b8255f' : '#2f6e5c'}">✓ ${d.name_cn} (${d.category})</div>`;
+    }).join('') || '<span class="muted">暂未发现（买「365nm 紫外灯」可识破补边假卡！）</span>';
+  }
+  img.onload = drawLens; drawLens(); updateSpotted();
+
+  function moveAt(e) {
+    const r = canvas.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+    a.cursor.x = Math.max(0, Math.min(1, cx / r.width));
+    a.cursor.y = Math.max(0, Math.min(1, cy / r.height));
+    drawLens();
+  }
+  canvas.onmousemove = moveAt; canvas.ontouchmove = e => { e.preventDefault(); moveAt(e); };
+
+  document.getElementById('btnQuickScan').onclick = () => {
+    let found = 0;
+    a.visitor.defects.forEach(did => {
+      const def = DEFECTS_BY_ID[did];
+      const isFake = def.counterfeit_flag || def.category === 'tampered' || def.category === 'counterfeit';
+      if ((def.detected_by || []).includes(a.tool) && !a.spotted.includes(did)) {
+        a.spotted.push(did); found++;
+        if (isFake) STATE.discovered_fakes[did] = true;
+        const disc = Number(def.spot_haggle_discount || (isFake ? 0.65 : 0.22));
+        a.price = Math.max(200, Math.round(a.price * (1 - disc)));
+      }
+    });
+    if (found) { SFX.spot(); toast(`辅助快扫发现 ${found} 处破绽！`); renderAppraisal(el); }
+    else { SFX.miss(); toast('当前镜头未发现新破绽，请切换或购买紫外灯/网点镜。'); }
+  };
+  document.getElementById('btnBuyCard').onclick = () => {
+    if (STATE.gold < a.price) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= a.price;
+    const inst = addCard(a.visitor.card_id, a.visitor.defects, '柜台收卡', '');
+    a.visitor.done = true; a.visitor.outcome = `成交 -${fmtGold(a.price)}`;
+    ACTIVE_CARD_UID = inst.uid; SFX.perfect(); saveState();
+    toast(`已以 ${fmtGold(a.price)} 金币收下《${c.name_cn}》！可前往【修复工坊】精修封砖。`);
+    TAB = 'vault'; renderAll();
+  };
+  document.getElementById('btnPassCard').onclick = () => {
+    a.visitor.done = true; a.visitor.outcome = '已婉拒'; saveState(); TAB = 'shop'; renderAll();
+  };
+}
+
+// === VIEW 3: PACK WEIGHER & RIP ===
+function startPackRun(v) {
+  const cfg = SEALED_PACKS.find(p => p.pack_id === v.pack_id) || SEALED_PACKS[0];
+  const packs = [
+    { kind: 'heavy', w: +(cfg.heavy_weight_mean_g + (Math.random() - 0.5) * 0.14).toFixed(2), resealed: false },
+    { kind: 'light', w: +(cfg.light_weight_mean_g + (Math.random() - 0.5) * 0.14).toFixed(2), resealed: false },
+    { kind: 'reseal', w: +(cfg.heavy_weight_mean_g - 0.03).toFixed(2), resealed: true },
+  ].sort(() => Math.random() - 0.5).map((p, i) => Object.assign(p, { label: ['A 包', 'B 包', 'C 包'][i], weighed: false, uv: false }));
+  PACK_RUN = { visitor: v, cfg, packs, sel: 0, uvOn: false, torn: false, pulled: [] };
+}
+function renderPack(el) {
+  if (!PACK_RUN) { TAB = 'shop'; renderAll(); return; }
+  const pr = PACK_RUN, spr = pr.cfg.pack_id === 'PACK-WYR99' ? SPRITES.packs.pack_wyr99 : SPRITES.packs.pack_gen96;
+  if (!pr.torn) {
+    el.innerHTML = `<div class="panel">
+      <div class="between"><b style="color:var(--gold)">老吴的盲包摊 · ${pr.cfg.name_cn}（进价 ${fmtGold(pr.cfg.wholesale_price)}）</b><button id="pBack">← 返回</button></div>
+      <div class="row" style="justify-content:center;gap:24px;margin:18px 0" id="packRow"></div>
+      <div class="row" style="justify-content:center">
+        <button class="${pr.uvOn ? 'active' : 'teal'}" id="pUv">365nm 紫外查重封</button>
+        <button class="teal" id="pWeigh">放上 0.01g 电子秤</button>
+        <button class="gold" id="pBuy">买下并亲手撕开！(-${fmtGold(pr.cfg.wholesale_price)})</button>
+      </div>
+      <p class="muted" style="text-align:center">提示：轻包均值 ${pr.cfg.light_weight_mean_g}g / 重包均值 ${pr.cfg.heavy_weight_mean_g}g；重封假包会在紫外灯下显露胶痕！</p>
+    </div>`;
+    document.getElementById('pBack').onclick = () => { TAB = 'shop'; renderAll(); };
+    const row = document.getElementById('packRow');
+    pr.packs.forEach((p, idx) => {
+      const d = document.createElement('div');
+      d.className = 'panel-dark'; d.style.textAlign = 'center'; d.style.cursor = 'pointer';
+      d.style.borderColor = pr.sel === idx ? 'var(--gold)' : 'var(--border)';
+      const uvWarn = pr.uvOn && p.resealed ? '<div class="badge" style="background:#b8255f;margin-top:4px">⚠ 封口紫光胶痕！</div>' : '';
+      d.innerHTML = `<img src="${spr}" width="96" height="148" /><div style="margin-top:6px"><b>${p.label}</b></div>
+        <div style="color:#7effc2;font-size:12px">${p.weighed ? p.w.toFixed(2) + ' g' : '--.-- g'}</div>${uvWarn}`;
+      d.onclick = () => { SFX.click(); pr.sel = idx; renderPack(el); };
+      row.appendChild(d);
+    });
+    document.getElementById('pUv').onclick = () => { SFX.spot(); pr.uvOn = !pr.uvOn; renderPack(el); };
+    document.getElementById('pWeigh').onclick = () => { SFX.click(); pr.packs[pr.sel].weighed = true; renderPack(el); };
+    document.getElementById('pBuy').onclick = () => {
+      if (STATE.gold < pr.cfg.wholesale_price) { SFX.miss(); toast('金币不足！'); return; }
+      STATE.gold -= pr.cfg.wholesale_price;
+      const chosen = pr.packs[pr.sel];
+      const pool = chosen.kind === 'heavy' ? CARDS.filter(c => c.rarity === 'H' || c.rarity === 'SR' || c.rarity === 'R') : CARDS.filter(c => c.rarity === 'C' || c.rarity === 'R');
+      pr.pulled = [];
+      for (let i = 0; i < 5; i++) {
+        const hit = (i === 4 && chosen.kind === 'heavy') ? CARDS.filter(c => c.rarity === 'H' || c.rarity === 'SR')[Math.floor(Math.random() * 6)] : pool[Math.floor(Math.random() * pool.length)];
+        pr.pulled.push(addCard((hit || CARDS[0]).card_id, Math.random() < 0.4 ? ['surface_grime'] : [], '盲包亲撕', ''));
+      }
+      pr.torn = true; pr.visitor.done = true; pr.visitor.outcome = chosen.resealed ? '踩雷重封包' : '拆包成功';
+      SFX.fanfare(); saveState(); renderPack(el);
+    };
+  } else {
+    el.innerHTML = `<div class="panel">
+      <div class="between"><b style="color:var(--gold)">撕包出货！全部 5 张卡牌已入仓库</b><button class="gold" id="pDone">前往仓库查看 →</button></div>
+      <div class="vault-grid" style="margin-top:12px">${pr.pulled.map(inst => {
+        const c = CARDS_BY_ID[inst.card_id];
+        return `<div class="card-box"><img src="${SPRITES.cards[c.card_id]}" width="96" height="128" style="margin:0 auto" />
+          <b style="text-align:center">${c.name_cn} [${c.rarity}]</b>
+          <span style="text-align:center;font-size:12px">预估 ${inst.grade_key} · ${fmtGold(cardVal(inst))} 金</span></div>`;
+      }).join('')}</div>
+    </div>`;
+    document.getElementById('pDone').onclick = () => { TAB = 'vault'; renderAll(); };
+  }
+}
+
+// === VIEW 4: VAULT ===
+function renderVault(el) {
+  const total = STATE.inventory_cards.reduce((s, c) => s + cardVal(c), 0);
+  el.innerHTML = `<div class="panel">
+    <div class="between" style="margin-bottom:10px">
+      <b style="color:var(--gold)">藏品仓库（共 ${STATE.inventory_cards.length} 张 · 总估值 ${fmtGold(total)} 金币）</b>
+      <span class="muted">假卡黑名单：${Object.keys(STATE.discovered_fakes).length}/5</span>
+    </div>
+    <div class="vault-grid">${STATE.inventory_cards.map(inst => {
+      const c = CARDS_BY_ID[inst.card_id], isBl = inst.grade_key === 'BL-10';
+      const tag = inst.special_tag === 'zhouming_pencil_ming' ? ' ★铅笔「明」' : (inst.special_tag?.startsWith('npc_') ? ' ★签绘' : '');
+      return `<div class="card-box ${isBl ? 'bl10' : ''}">
+        <img src="${SPRITES.cards[c.card_id]}" width="96" height="128" style="margin:0 auto" />
+        <b style="text-align:center">${c.name_cn} [${c.rarity}]${tag}</b>
+        <div style="text-align:center;font-size:12px">${inst.is_slabbed ? '已封 ' + inst.grade_key : '裸卡 ~' + inst.grade_key}${inst.is_pop1 ? ' · POP 1' : ''} | ${fmtGold(cardVal(inst))}</div>
+        <div class="row" style="justify-content:center">
+          <button class="teal" data-cr="${inst.uid}">修评</button>
+          <button data-sh="${inst.uid}">3D展卡</button>
+          <button class="gold" data-sl="${inst.uid}">出售</button>
+        </div>
+      </div>`;
+    }).join('') || '<span class="muted">仓库空空如也，先去店铺收卡或撕盲包吧！</span>'}</div>
+  </div>`;
+  el.querySelectorAll('[data-cr]').forEach(b => b.onclick = () => { ACTIVE_CARD_UID = b.dataset.cr; TAB = 'craft'; renderAll(); });
+  el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => {
+    const inst = STATE.inventory_cards.find(x => x.uid === b.dataset.sh);
+    if (inst) Object.assign(SHOWCASE, { cardId: inst.card_id, bpId: inst.blueprint_id, grade: inst.grade_key, pop1: inst.is_pop1 });
+    TAB = 'showcase'; renderAll();
+  });
+  el.querySelectorAll('[data-sl]').forEach(b => b.onclick = () => {
+    const inst = STATE.inventory_cards.find(x => x.uid === b.dataset.sl); if (!inst) return;
+    const v = cardVal(inst);
+    STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== inst.uid);
+    STATE.gold += v; SFX.click(); saveState(); toast(`售出《${CARDS_BY_ID[inst.card_id].name_cn}》入账 ${fmtGold(v)} 金币！`); renderAll();
+  });
+}
+
+// === VIEW 5: CRAFT WORKSHOP (Rhythm / Slider / Master Refiner -> Blind Reveal) ===
+function renderCraft(el) {
+  const inst = STATE.inventory_cards.find(x => x.uid === ACTIVE_CARD_UID) || STATE.inventory_cards[0];
+  if (!inst) { el.innerHTML = '<div class="panel">仓库暂无卡牌可修复，请先收卡！</div>'; return; }
+  ACTIVE_CARD_UID = inst.uid;
+  const c = CARDS_BY_ID[inst.card_id];
+  const refineFee = Math.max(1200, Math.round(Math.max(cardVal(inst), 2400) * 0.35));
+
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <b style="color:var(--gold)">修复与封装工坊 · 《${c.name_cn}》(${inst.uid})</b>
+      <div class="row" style="margin:10px 0">
+        <label>选卡：<select id="selCard">${STATE.inventory_cards.map(x => `<option value="${x.uid}" ${x.uid === inst.uid ? 'selected' : ''}>${x.uid} ${CARDS_BY_ID[x.card_id].name_cn} (${x.grade_key})</option>`).join('')}</select></label>
+        <label>蓝图：<select id="selBp">${STATE.unlocked_blueprints.map(bid => `<option value="${bid}" ${bid === inst.blueprint_id ? 'selected' : ''}>${BP_BY_ID[bid].name_cn}</option>`).join('')}</select></label>
+      </div>
+      <canvas id="craftCanvas" class="stage" width="480" height="150"></canvas>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="gold" id="btnStartCraft">开始 ${STATE.control_mode === 'rhythm' ? '节奏修卡 (6拍冲BL-10)' : '舒缓滑条修卡'}</button>
+        <button class="teal" id="btnHit" disabled>判定敲击！[Space]</button>
+        <button class="crimson" id="btnMaster">大师精修台 (${fmtGold(refineFee)}金 → ${inst.grade_key === '10.0' ? 'BL-10' : '10.0'})</button>
+      </div>
+      <div id="craftReveal" style="margin-top:12px"></div>
+    </div>
+    <div class="panel-dark">
+      <div style="text-align:center"><img src="${SPRITES.cards[c.card_id]}" width="144" height="192" style="border:3px solid var(--gold)" /></div>
+      <div style="margin-top:8px"><b>当前瑕疵：</b>${inst.defects.map(d => DEFECTS_BY_ID[d]?.name_cn || d).join('、') || '无（洁净）'}</div>
+      <div class="muted" style="margin-top:6px">提示：在判定光球经过金色垂直线时按下【判定敲击】或空格键。全完美可冲击 <b>BL-10 黑金满十 (×45倍)</b>！</div>
+    </div>
+  </div>`;
+
+  document.getElementById('selCard').onchange = e => { ACTIVE_CARD_UID = e.target.value; renderCraft(el); };
+  document.getElementById('selBp').onchange = e => { inst.blueprint_id = e.target.value; saveState(); };
+
+  const canvas = document.getElementById('craftCanvas'), ctx = canvas.getContext('2d');
+  let anim = null, cursorX = 0.05, dir = 1, hits = [], active = false;
+  const targetX = 0.72, tol = 0.09 + (STATE.skill_levels.rhythm_flow || 0) * 0.015;
+  function drawTrack() {
+    ctx.fillStyle = '#10182b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const tx = targetX * canvas.width, tw = tol * canvas.width;
+    ctx.fillStyle = 'rgba(242,198,78,0.22)'; ctx.fillRect(tx - tw, 24, tw * 2, 102);
+    ctx.fillStyle = '#f2c64e'; ctx.fillRect(tx - 2, 18, 4, 114);
+    ctx.fillStyle = '#7effc2'; ctx.fillRect(cursorX * canvas.width - 8, 52, 16, 46);
+    ctx.fillStyle = '#eef2fa'; ctx.font = '13px monospace';
+    ctx.fillText(`进度：${hits.length} / 6 拍`, 14, 24);
+  }
+  drawTrack();
+
+  function finishCraft() {
+    active = false; cancelAnimationFrame(anim);
+    const avg = hits.reduce((a, b) => a + b, 0) / Math.max(1, hits.length);
+    const raw = computeRawSubs(inst.defects);
+    const isTampered = raw.tampered;
+    const isBl = !isTampered && STATE.control_mode === 'rhythm' && avg >= 0.94;
+    let subs;
+    if (isBl) subs = { CTR: 10.0, CRN: 10.0, EDG: 10.0, SRF: 10.0 };
+    else if (avg >= 0.85) subs = { CTR: 9.5, CRN: 10.0, EDG: 9.5, SRF: 10.0 };
+    else subs = { CTR: 9.0, CRN: 9.0, EDG: 9.0, SRF: 9.0 };
+    const gKey = snapGrade(subs, isTampered);
+    const popC = registerPop(inst.card_id, gKey);
+    inst.defects = isTampered ? inst.defects : [];
+    inst.is_slabbed = true; inst.grade_key = gKey; inst.subgrades = subs;
+    inst.pop_count = popC; inst.is_pop1 = popC === 1;
+    STATE.reputation += (gKey === 'BL-10' ? 35 : 15);
+    saveState();
+    const rev = document.getElementById('craftReveal');
+    rev.innerHTML = `<div class="card-box ${gKey === 'BL-10' ? 'bl10' : ''}">
+      <b>PGS 盲揭评级出证：${gKey === 'BL-10' ? '★ PRISTINE 10 黑金满十！★' : 'PGS ' + gKey} ${inst.is_pop1 ? '🏆 POP 1' : ''}</b>
+      <div>CTR ${subs.CTR.toFixed(1)} | CRN ${subs.CRN.toFixed(1)} | EDG ${subs.EDG.toFixed(1)} | SRF ${subs.SRF.toFixed(1)}</div>
+      <div>最新估值：<b>${fmtGold(cardVal(inst))} 金币</b></div>
+    </div>`;
+    if (gKey === 'BL-10' || gKey === '10.0') SFX.fanfare(); else SFX.perfect();
+    renderChrome();
+  }
+
+  document.getElementById('btnStartCraft').onclick = () => {
+    hits = []; cursorX = 0.05; dir = 1; active = true;
+    document.getElementById('btnHit').disabled = false;
+    const bp = BP_BY_ID[inst.blueprint_id];
+    const spd = ((bp?.rhythm_bpm || 100) / 100) * (STATE.control_mode === 'slider' ? 0.008 : 0.013);
+    function step() {
+      if (!active) return;
+      cursorX += dir * spd;
+      if (cursorX >= 0.95) dir = -1;
+      if (cursorX <= 0.05) dir = 1;
+      drawTrack();
+      anim = requestAnimationFrame(step);
+    }
+    step();
+  };
+  document.getElementById('btnHit').onclick = () => {
+    if (!active) return;
+    const err = Math.abs(cursorX - targetX);
+    const sc = err <= tol * 0.55 ? 1.0 : (err <= tol ? 0.88 : 0.65);
+    hits.push(sc);
+    if (sc >= 0.95) SFX.perfect(); else SFX.click();
+    if (hits.length >= 6) finishCraft();
+  };
+  document.getElementById('btnMaster').onclick = () => {
+    if (inst.grade_key === 'Altered' || inst.grade_key === 'BL-10') { SFX.miss(); toast('改色卡或已达黑金满十不可再精修。'); return; }
+    if (STATE.gold < refineFee) { SFX.miss(); toast('金币不足！'); return; }
+    STATE.gold -= refineFee;
+    const target = inst.grade_key === '10.0' ? 'BL-10' : '10.0';
+    const popC = registerPop(inst.card_id, target);
+    inst.defects = []; inst.is_slabbed = true; inst.grade_key = target; inst.pop_count = popC; inst.is_pop1 = popC === 1;
+    SFX.fanfare(); saveState(); toast(`大师精修完成！晋升为 ${target} (POP ${popC})！`); renderAll();
+  };
+}
+
+// === VIEW 6: INTERACTIVE 3D-TILT PIXEL HOLO SLAB SHOWCASE ===
+function renderShowcase(el) {
+  const c = CARDS_BY_ID[SHOWCASE.cardId] || CARDS[1];
+  const bp = BP_BY_ID[SHOWCASE.bpId] || BLUEPRINTS[1];
+  const val = calcValue(c, SHOWCASE.grade, bp, SHOWCASE.pop1 ? 1 : 12, STATE.active_market_events);
+  el.innerHTML = `<div class="grid2">
+    <div class="panel" style="text-align:center">
+      <b style="color:var(--gold)">3D 像素全息评级砖展台（移动鼠标/手指倾斜看光栅衍射！）</b>
+      <canvas id="slabCanvas" class="stage" width="380" height="470" style="margin-top:8px"></canvas>
+      <div class="row" style="justify-content:center;margin-top:8px">
+        <button class="gold" id="btnExportPng">一键下载展示海报 PNG</button>
+      </div>
+    </div>
+    <div class="panel-dark" style="display:flex;flex-direction:column;gap:10px">
+      <b style="color:var(--gold)">展品参数调节器</b>
+      <label>卡牌：<select id="shCard">${CARDS.map(x => `<option value="${x.card_id}" ${x.card_id === c.card_id ? 'selected' : ''}>${x.card_id} ${x.name_cn} [${x.rarity}]</option>`).join('')}</select></label>
+      <label>蓝图：<select id="shBp">${BLUEPRINTS.map(x => `<option value="${x.blueprint_id}" ${x.blueprint_id === bp.blueprint_id ? 'selected' : ''}>${x.name_cn}</option>`).join('')}</select></label>
+      <label>评级：<select id="shGr">${['BL-10', '10.0', '9.5', '9.0', '8.5', '7.0', 'Altered'].map(g => `<option value="${g}" ${g === SHOWCASE.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
+      <label><input type="checkbox" id="shPop" ${SHOWCASE.pop1 ? 'checked' : ''} /> 全球首张 POP 1 (×1.80)</label>
+      <div class="card-box ${SHOWCASE.grade === 'BL-10' ? 'bl10' : ''}">
+        <b>${c.name_cn} · ${SHOWCASE.grade} ${SHOWCASE.pop1 ? '🏆 POP 1' : ''}</b>
+        <div>美学蓝图：${bp.name_cn}</div>
+        <div>实时估值：<b>${fmtGold(val)} 金币</b></div>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('shCard').onchange = e => { SHOWCASE.cardId = e.target.value; renderShowcase(el); };
+  document.getElementById('shBp').onchange = e => { SHOWCASE.bpId = e.target.value; renderShowcase(el); };
+  document.getElementById('shGr').onchange = e => { SHOWCASE.grade = e.target.value; renderShowcase(el); };
+  document.getElementById('shPop').onchange = e => { SHOWCASE.pop1 = e.target.checked; renderShowcase(el); };
+
+  const canvas = document.getElementById('slabCanvas'), ctx = canvas.getContext('2d');
+  const img = new Image(); img.src = SPRITES.cards[c.card_id];
+  const borderCol = bp.shader_preset?.border_hex || '#f2c64e';
+
+  function drawSlab() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#14254d'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const tx = SHOWCASE.tiltX, ty = SHOWCASE.tiltY;
+    // Soft caustic shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillRect(72 - tx * 0.6, 44 - ty * 0.5, 240, 386);
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.transform(1 - Math.abs(tx) * 0.004, ty * 0.005, tx * 0.005, 1 - Math.abs(ty) * 0.003, 0, 0);
+
+    // Outer acrylic slab case
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#171922' : '#d8e4f0';
+    ctx.fillRect(-120, -195, 240, 390);
+    ctx.strokeStyle = borderCol; ctx.lineWidth = 6; ctx.strokeRect(-117, -192, 234, 384);
+
+    // Top 128x32 dynamic PGS pixel nameplate
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#10121a' : '#f4ebd4';
+    ctx.fillRect(-104, -180, 208, 52);
+    ctx.strokeStyle = SHOWCASE.grade === 'BL-10' ? '#f2c64e' : '#1e2230';
+    ctx.lineWidth = 2; ctx.strokeRect(-104, -180, 208, 52);
+    ctx.fillStyle = SHOWCASE.grade === 'BL-10' ? '#f2c64e' : '#1e2230';
+    ctx.font = 'bold 13px monospace'; ctx.fillText(`PGS  ${c.card_id}`, -94, -162);
+    ctx.font = '11px monospace'; ctx.fillText(c.name_cn.slice(0, 8), -94, -144);
+    for (let bx = -94; bx < 12; bx += 4) if ((bx * 7) % 3 !== 0) ctx.fillRect(bx, -138, 2, 7);
+    ctx.font = 'bold 20px monospace'; ctx.fillText(SHOWCASE.grade, 34, -148);
+    if (SHOWCASE.pop1) {
+      ctx.fillStyle = '#f2c64e'; ctx.fillRect(34, -176, 46, 14);
+      ctx.fillStyle = '#181a24'; ctx.font = 'bold 10px monospace'; ctx.fillText('POP 1', 42, -166);
+    }
+
+    // Inner pixel card art (192x256 nearest-neighbor)
+    if (img.complete) ctx.drawImage(img, -96, -112, 192, 256);
+
+    // Quantized pixel holographic sheen reacting to tilt!
+    const bands = ['#ff486c', '#ff9238', '#ffe048', '#40e8c4', '#44b2ff', '#ce62ff'];
+    const shift = Math.round((tx * 3.5 + ty * 2.2));
+    ctx.globalAlpha = SHOWCASE.grade === 'Altered' ? 0.08 : (SHOWCASE.grade === 'BL-10' ? 0.34 : 0.24);
+    for (let y = -112; y < 144; y += 8) {
+      const idx = Math.abs(Math.floor((y + shift) / 14)) % bands.length;
+      ctx.fillStyle = bands[idx];
+      ctx.fillRect(-96, y, 192, 6);
+    }
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-110 + tx * 2, -180); ctx.lineTo(-65 + tx * 2, -180);
+    ctx.lineTo(-140 + tx * 2, 180); ctx.lineTo(-175 + tx * 2, 180);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  img.onload = drawSlab; drawSlab();
+  canvas.onmousemove = e => {
+    const r = canvas.getBoundingClientRect();
+    SHOWCASE.tiltX = ((e.clientX - r.left) / r.width - 0.5) * 32;
+    SHOWCASE.tiltY = ((e.clientY - r.top) / r.height - 0.5) * 26;
+    drawSlab();
+  };
+  document.getElementById('btnExportPng').onclick = () => {
+    const a = document.createElement('a');
+    a.download = `${c.card_id}_${SHOWCASE.grade}.png`;
+    a.href = canvas.toDataURL('image/png'); a.click(); SFX.perfect();
+  };
+}
+
+// === VIEW 7: AUCTION HALL (1x/2x/4x + Skip to Hammer + Consignment) ===
+function initAuctionLots() {
+  if (AUCTION.lots.length) return;
+  AUCTION.lots = [
+    { id: 'L1', title: '1996 初版《熔核烈焰龙》G9.0', card_id: 'AC96-002', grade: '9.0', bid: 9500, step: 800, ceil: 18000, state: 'BIDDING', high: '起拍', isPlayer: false, consign: false },
+    { id: 'L2', title: '压轴孤品《错色苍焰龙》G9.5', card_id: 'ACG-027', grade: '9.5', bid: 120000, step: 6000, ceil: 240000, state: 'BIDDING', high: '起拍', isPlayer: false, consign: false },
+  ];
+}
+function renderAuction(el) {
+  initAuctionLots();
+  const lot = AUCTION.lots[AUCTION.idx];
+  const sold = lot.state === 'SOLD';
+  el.innerHTML = `<div class="panel">
+    <div class="between" style="margin-bottom:10px">
+      <b style="color:var(--gold)">金色大厅拍卖会 · 一键跳落槌</b>
+      <div class="row">${AUCTION.lots.map((l, i) => `<button class="${AUCTION.idx === i ? 'active' : ''}" data-li="${i}">拍品 ${i + 1}</button>`).join('')}</div>
+    </div>
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <img src="${SPRITES.cards[lot.card_id]}" width="120" height="160" style="border:3px solid var(--gold)" />
+      <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <b style="font-size:18px;color:var(--cream)">${lot.title}</b>
+        <div>状态：<b>${lot.state}</b> | 最高出价者：<b>${lot.high}</b></div>
+        <div style="font-size:28px;color:var(--gold);font-weight:800">${fmtGold(lot.bid)} 金币</div>
+        <div class="row">
+          <button class="gold" id="aBid" ${sold || lot.consign ? 'disabled' : ''}>举牌加价 (+${fmtGold(lot.step)})</button>
+          <label>心理上限：<input type="number" id="aCap" value="${Math.min(STATE.gold, lot.bid + lot.step * 5)}" style="width:110px" /></label>
+          <button class="crimson" id="aSkip" ${sold ? 'disabled' : ''}>一键跳至落槌 →</button>
+        </div>
+        <div class="muted">${AUCTION.msg[lot.id] || '可设心理上限并一键跳落槌，告别慢节奏等待！'}</div>
+      </div>
+    </div>
+  </div>`;
+  el.querySelectorAll('[data-li]').forEach(b => b.onclick = () => { AUCTION.idx = Number(b.dataset.li); renderAuction(el); });
+  document.getElementById('aBid').onclick = () => {
+    const nb = lot.bid + lot.step;
+    if (STATE.gold < nb) { SFX.miss(); toast('金币不足！'); return; }
+    lot.bid = nb; lot.high = '你 (掌柜)'; lot.isPlayer = true; SFX.click();
+    if (lot.bid < lot.ceil && Math.random() < 0.7) { lot.bid += lot.step; lot.high = '苏白代理'; lot.isPlayer = false; }
+    renderAuction(el);
+  };
+  document.getElementById('aSkip').onclick = () => {
+    const cap = Math.min(Number(document.getElementById('aCap').value || 0), STATE.gold);
+    if (cap >= lot.ceil) {
+      lot.bid = Math.min(cap, lot.ceil + lot.step); lot.high = '你 (掌柜)'; lot.isPlayer = true;
+      STATE.gold -= lot.bid;
+      const inst = addCard(lot.card_id, [], '金色大厅拍得', ''); inst.is_slabbed = true; inst.grade_key = lot.grade;
+      STATE.reputation += 30; AUCTION.msg[lot.id] = `🎉 拍得成功！以 ${fmtGold(lot.bid)} 金币拿下并入库！`;
+    } else {
+      lot.bid = Math.max(lot.bid, Math.min(lot.ceil, cap + lot.step)); lot.high = '星海藏家'; lot.isPlayer = false;
+      AUCTION.msg[lot.id] = `落槌！被【${lot.high}】以 ${fmtGold(lot.bid)} 金币拍走。`;
+    }
+    lot.state = 'SOLD'; SFX.hammer(); saveState(); renderAll();
+  };
+}
+
+// === VIEW 8: STARDUST GACHA ===
+function renderGacha(el) {
+  const pool = BLUEPRINTS.filter(b => b.tier === 'legacy_gacha');
+  el.innerHTML = `<div class="panel">
+    <div class="between"><b style="color:var(--gold)">星尘引航 · 传世蓝图池（只抽外观，120 抽硬保底）</b>
+    <span>持有星尘券：<b>${STATE.stardust_tickets}</b> | 保底：<b>${STATE.stardust_pity_count}/120</b></span></div>
+    <div class="row" style="margin:12px 0">
+      <button class="gold" id="g1">单抽 (1券)</button>
+      <button class="teal" id="g5">五连抽 (5券)</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">${pool.map(b => {
+      const own = STATE.unlocked_blueprints.includes(b.blueprint_id);
+      return `<div class="panel-dark between"><div class="row">
+        <span style="width:16px;height:28px;background:${b.shader_preset?.border_hex || '#f2c64e'};display:inline-block"></span>
+        <div><b>${b.name_cn}</b> [${own ? '已解锁' : '未拥有'}]<div class="muted">${b.signature_obtain_hint || ''}</div></div>
+      </div></div>`;
+    }).join('')}</div>
+  </div>`;
+  function pull(n) {
+    if (STATE.stardust_tickets < n) { SFX.miss(); toast('星尘券不足！可通过剧情、成就和升档获得。'); return; }
+    STATE.stardust_tickets -= n;
+    const msgs = [];
+    for (let i = 0; i < n; i++) {
+      STATE.stardust_pity_count++;
+      const hit = STATE.stardust_pity_count >= 120 || Math.random() < 0.08;
+      if (hit) {
+        STATE.stardust_pity_count = 0;
+        const unowned = pool.filter(b => !STATE.unlocked_blueprints.includes(b.blueprint_id));
+        const pick = (unowned.length ? unowned : pool)[Math.floor(Math.random() * (unowned.length || pool.length))];
+        if (!STATE.unlocked_blueprints.includes(pick.blueprint_id)) {
+          STATE.unlocked_blueprints.push(pick.blueprint_id); msgs.push(`★ NEW ${pick.name_cn}！`);
+        } else { STATE.gold += 3000; msgs.push(`重复 ${pick.name_cn} +3000金`); }
+        SFX.fanfare();
+      } else { STATE.gold += 600; msgs.push('星尘砂 (+600金)'); SFX.click(); }
+    }
+    saveState(); toast(msgs.join(' | ')); renderAll();
+  }
+  document.getElementById('g1').onclick = () => pull(1);
+  document.getElementById('g5').onclick = () => pull(5);
+}
+
+// === VIEW 9: MUSEUM, ACHIEVEMENTS & TOWN NPC DOSSIER ===
+function renderMuseum(el) {
+  const fest = getFestival(STATE.day);
+  const zmCard = STATE.inventory_cards.find(x => x.special_tag === 'zhouming_pencil_ming');
+  const bl10Count = STATE.inventory_cards.filter(x => x.grade_key === 'BL-10').length;
+  el.innerHTML = `<div class="grid2">
+    <div class="panel">
+      <b style="color:var(--gold)">二楼博物馆布展（${STATE.museum_exhibit_uids.length}/6 · ${fest.name_cn}）</b>
+      <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0">${STATE.inventory_cards.map(inst => {
+        const c = CARDS_BY_ID[inst.card_id], on = STATE.museum_exhibit_uids.includes(inst.uid);
+        return `<div class="between panel-dark"><span>${c.name_cn} [${inst.grade_key}]</span>
+          <button class="${on ? 'crimson' : 'teal'}" data-ex="${inst.uid}">${on ? '撤展' : '布展'}</button></div>`;
+      }).join('') || '<span class="muted">暂无展品</span>'}</div>
+      <b style="color:var(--gold)">馆长成就殿堂</b>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${ACHIEVEMENTS.map(a => {
+        const cl = !!STATE.claimed_achievements[a.id];
+        const ok = (a.type === 'fakes' && Object.keys(STATE.discovered_fakes).length >= a.val)
+          || (a.type === 'codex' && Object.keys(STATE.discovered_cards).length >= a.val)
+          || (a.type === 'bl10' && bl10Count >= a.val)
+          || (a.type === 'tier' && STATE.shop_tier >= a.val)
+          || (a.type === 'gold' && STATE.gold >= a.val);
+        return `<div class="between panel-dark"><div><b>${a.title}</b><div class="muted">${a.desc}</div></div>
+          <button class="${ok && !cl ? 'gold' : ''}" data-ach="${a.id}" ${cl || !ok ? 'disabled' : ''}>${cl ? '已领' : (ok ? '领取!' : '未达成')}</button></div>`;
+      }).join('')}</div>
+    </div>
+    <div class="panel-dark">
+      <b style="color:var(--gold)">潮汐镇镇民档案与支线（7 位角色）</b>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">${Object.entries(NPCS).map(([nid, n]) => {
+        const aff = STATE.npc_affinity[nid] || 0, cl = !!STATE.claimed_npc_gifts[nid];
+        const zmBtn = (nid === 'zhouming' && !STATE.zhouming_quest_done && zmCard) ? `<button class="crimson" id="btnZm">交付铅笔字烈焰龙 (+1.2万)</button>` : '';
+        const giftBtn = (aff >= 35 && !cl) ? `<button class="gold" data-ng="${nid}">领纪念签绘砖</button>` : '';
+        return `<div class="card-box"><div class="row">
+          <img src="${SPRITES.npcs[nid] || ''}" width="44" height="44" style="border:2px solid #1e2230" />
+          <div style="flex:1"><b>${n.name_cn}</b> · ${n.role}<div style="font-size:12px">好感度 ${aff}/35 ${cl ? '[已获签绘砖]' : ''}</div></div>
+          ${zmBtn}${giftBtn}
+        </div></div>`;
+      }).join('')}</div>
+    </div>
+  </div>`;
+  el.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => {
+    const uid = b.dataset.ex;
+    if (STATE.museum_exhibit_uids.includes(uid)) STATE.museum_exhibit_uids = STATE.museum_exhibit_uids.filter(x => x !== uid);
+    else if (STATE.museum_exhibit_uids.length < 6) STATE.museum_exhibit_uids.push(uid);
+    SFX.click(); saveState(); renderMuseum(el);
+  });
+  el.querySelectorAll('[data-ach]').forEach(b => b.onclick = () => {
+    const a = ACHIEVEMENTS.find(x => x.id === b.dataset.ach); if (!a) return;
+    STATE.claimed_achievements[a.id] = true; STATE.stardust_tickets += a.stardust; STATE.craft_points += a.cp;
+    if (a.id === 'ach_bl10_first' && !STATE.unlocked_blueprints.includes('SLAB-012')) STATE.unlocked_blueprints.push('SLAB-012');
+    SFX.fanfare(); saveState(); toast(`成就【${a.title}】已领取！`); renderAll();
+  });
+  const btnZm = document.getElementById('btnZm');
+  if (btnZm) btnZm.onclick = () => {
+    STATE.inventory_cards = STATE.inventory_cards.filter(x => x.uid !== zmCard.uid);
+    STATE.zhouming_quest_done = true; STATE.npc_affinity.zhouming = (STATE.npc_affinity.zhouming || 0) + 35;
+    STATE.gold += 12000; STATE.reputation += 50; STATE.stardust_tickets += 3;
+    SFX.fanfare(); saveState(); toast('周明眼眶发红地接过了童年红龙！获得 12,000 金币 + 3 星尘券！'); renderAll();
+  };
+  el.querySelectorAll('[data-ng]').forEach(b => b.onclick = () => {
+    const nid = b.dataset.ng, n = NPCS[nid];
+    STATE.claimed_npc_gifts[nid] = true;
+    const inst = addCard(n.gift_card_id || 'AC96-001', [], `${n.name_cn}纪念签绘`, 'npc_memorial_' + nid);
+    inst.is_slabbed = true; inst.grade_key = '10.0';
+    SFX.fanfare(); saveState(); toast(`收到 ${n.name_cn} 的 10.0 纪念签绘卡砖！`); renderAll();
+  });
+}
+
+function renderAll() {
+  renderChrome();
+  const el = document.getElementById('view');
+  if (TAB === 'shop') renderShop(el);
+  else if (TAB === 'appraisal') renderAppraisal(el);
+  else if (TAB === 'pack') renderPack(el);
+  else if (TAB === 'vault') renderVault(el);
+  else if (TAB === 'craft') renderCraft(el);
+  else if (TAB === 'showcase') renderShowcase(el);
+  else if (TAB === 'auction') renderAuction(el);
+  else if (TAB === 'gacha') renderGacha(el);
+  else if (TAB === 'museum') renderMuseum(el);
+}
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && TAB === 'craft') {
+    const bh = document.getElementById('btnHit');
+    if (bh && !bh.disabled) { e.preventDefault(); bh.click(); }
+  }
+});
+
+STATE = loadState();
+renderAll();
+</script>
+</body>
+</html>
