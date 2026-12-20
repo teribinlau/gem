@@ -391,7 +391,7 @@ func _refresh_showcase() -> void:
 	var grade_key := GRADE_PRESETS[maxi(opt_grade.selected, 0)]
 	var pop_count := 1 if chk_pop1.button_pressed else 42
 
-	slab_rig.configure_card(card, bp, grade_key)
+	slab_rig.configure_card(card, bp, grade_key, chk_pop1.button_pressed and (grade_key == "10.0" or grade_key == "BL-10"))
 	_apply_condition_sliders()
 
 	# Compute live valuation

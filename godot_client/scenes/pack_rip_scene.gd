@@ -313,6 +313,8 @@ func _on_spot_reseal() -> void:
 	packs[selected_idx] = sel
 	GameState.discovered_fakes["resealed_pack_origin"] = true
 	GameState.reputation += 20
+	GameState.save_to_disk()
+	AudioSynth.play_spot_stamp()
 	lbl_status.text = "【识破重封！】老吴尴尬收回 %s，其余两包立享 8 折（%s）并获声望 +20！" % [
 		String(sel["label"]), Valuation.format_gold(_current_pack_price())
 	]
@@ -325,6 +327,7 @@ func _on_buy_pack() -> void:
 	if GameState.gold < price:
 		lbl_status.text = "金币不足！"
 		return
+	AudioSynth.play_click()
 	var sel := packs[selected_idx]
 	GameState.gold -= price
 	var v := GameState.get_visitor(GameState.active_visitor_id)
@@ -365,6 +368,7 @@ func _on_buy_pack() -> void:
 		hit_card = hpool[rng.randi_range(0, hpool.size() - 1)]
 	var h_defs := ["crease_shallow"] if (rng.randf() < 0.55 and bool(sel["is_heavy"])) else ["surface_grime"]
 	pulled_instances.append(GameState.add_card_instance(String(hit_card["card_id"]), h_defs, "盲包爆闪"))
+	GameState.save_to_disk()
 
 	pick_panel.visible = false
 	tear_panel.visible = true
@@ -376,6 +380,7 @@ func _on_buy_pack() -> void:
 func _on_rip_slider_changed(val: float) -> void:
 	if torn_stage and val >= 95.0 and revealed_count == 0:
 		rip_slider.editable = false
+		AudioSynth.play_tear_zip()
 		_reveal_pulled_cards()
 
 
@@ -400,7 +405,7 @@ func _reveal_pulled_cards() -> void:
 		var vb := VBoxContainer.new()
 		slot.add_child(vb)
 		var tr := TextureRect.new()
-		tr.texture = FACTION_TEXTURES.get(String(card["faction"]), FACTION_TEXTURES["ember"])
+		tr.texture = UITheme.get_card_texture(String(inst["card_id"]), String(card["faction"]))
 		tr.custom_minimum_size = Vector2(104, 138)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

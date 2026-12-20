@@ -14,6 +14,7 @@ local MarketEngine = require("scripts.core.market_engine")
 local AuctionEngine = require("scripts.core.auction_engine")
 local GachaDisplay = require("scripts.core.gacha_display")
 local MuseumFestival = require("scripts.core.museum_festival")
+local SaveManager = require("scripts.save_manager")
 
 local PixelSlabApp = {}
 
@@ -30,19 +31,11 @@ function PixelSlabApp.init(data_dir)
         auction = AuctionEngine,
         gacha = GachaDisplay,
         museum = MuseumFestival,
+        save = SaveManager,
     }
-    PixelSlabApp.state = {
-        save_version = 2,
-        day = 1,
-        weekday = 1,
-        shop_tier = 1,
-        gold = 4500,
-        reputation = 0,
-        stardust_tickets = 4,
-        stardust_pity_count = 0,
-        active_market_events = MarketEngine.roll_weekly_events(db.market_ticker_events, 2),
-        active_festival = MuseumFestival.get_active_festival(1),
-    }
+    PixelSlabApp.state = SaveManager.default_state()
+    PixelSlabApp.state.active_market_events = MarketEngine.roll_weekly_events(db.market_ticker_events, 2)
+    PixelSlabApp.state.active_festival = MuseumFestival.get_active_festival(1)
     return PixelSlabApp
 end
 

@@ -303,7 +303,13 @@ func _refresh_lot_ui() -> void:
 		return
 	var lot := lots[current_lot_idx]
 	lbl_lot_title.text = String(lot["title"])
-	lbl_lot_state.text = "状态：%s  |  加价阶梯：%s" % [String(lot["state"]), Valuation.format_gold(int(lot["bid_step"]))]
+	var intel_lv := int(GameState.skill_levels.get("auction_intel", 0))
+	var intel_str := ""
+	if intel_lv >= 1:
+		var ceil_p := int(lot["ai_ceiling"])
+		var fuzz := maxi(roundi(float(ceil_p) * (0.25 - float(mini(intel_lv, 5)) * 0.04)), 100)
+		intel_str = "  |  [人脉情报] AI封顶约 %s~%s" % [Valuation.format_gold(maxi(ceil_p - fuzz, 100)), Valuation.format_gold(ceil_p + fuzz)]
+	lbl_lot_state.text = "状态：%s  |  加价阶梯：%s%s" % [String(lot["state"]), Valuation.format_gold(int(lot["bid_step"])), intel_str]
 	lbl_bid.text = "%s 金币" % Valuation.format_gold(int(lot["current_bid"]))
 	lbl_bidder.text = "当前最高出价：%s" % String(lot["highest_bidder"])
 	lbl_log.text = String(lot["last_log"])

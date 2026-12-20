@@ -77,7 +77,7 @@ func _build_ui() -> void:
 	slab_rig = SLAB_RIG_SCENE.instantiate()
 	sv.add_child(slab_rig)
 	var bp := DataRegistry.get_blueprint(String(card_inst.get("blueprint_id", "SLAB-001")))
-	slab_rig.configure_card(card_data, bp, String(report.get("grade_key", "9.0")))
+	slab_rig.configure_card(card_data, bp, String(report.get("grade_key", "9.0")), bool(report.get("is_pop1", false)))
 	slab_rig.set_condition(0.0, 0.0, 0.0, 1.0)
 
 	# 4 Subgrade Flip Cards
@@ -147,6 +147,7 @@ func _play_reveal_sequence() -> void:
 		var idx := i
 		tw.tween_interval(0.32)
 		tw.tween_callback(func():
+			AudioSynth.play_reveal_flip(idx)
 			var val := float(subs.get(keys[idx], 9.0))
 			lbl_sub_boxes[idx].text = "%s\n%.1f" % [names[idx], val]
 			if val >= 10.0:
@@ -158,14 +159,18 @@ func _play_reveal_sequence() -> void:
 		var is_bl := bool(report.get("is_black_label", false))
 		var is_pop1 := bool(report.get("is_pop1", false))
 		if is_bl:
+			AudioSynth.play_bl10_fanfare()
 			lbl_final_grade.text = "★ PGS PRISTINE 10 黑金满十！★"
 			lbl_final_grade.add_theme_color_override("font_color", Color("#FFE066"))
 		elif g_key == "10.0":
+			AudioSynth.play_bl10_fanfare()
 			lbl_final_grade.text = "PGS GEM MINT 10！"
 		elif g_key == "Altered":
+			AudioSynth.play_hit_miss()
 			lbl_final_grade.text = "⚠ PGS ALTERED（修毁/补边判伪）"
 			lbl_final_grade.add_theme_color_override("font_color", Color("#FF6B6B"))
 		else:
+			AudioSynth.play_hit_perfect()
 			lbl_final_grade.text = "PGS MINT %s" % g_key
 
 		lbl_pop_badge.text = ("🏆 POP 1 — 全球首张满十存世！估值 ×1.80！" if is_pop1 else "当前同分存世量：POP %d" % int(report.get("pop_count", 1)))

@@ -1,4 +1,4 @@
--- Lightweight Pure-Lua 5.4 JSON Decoder (Zero C dependencies, TapTap制造 UrhoX safe)
+-- Lightweight Pure-Lua 5.4 JSON Decoder + Encoder (Zero C dependencies, TapTap制造 UrhoX & TDS safe)
 local json = {}
 
 local function skip_ws(str, i)
@@ -9,7 +9,7 @@ end
 local parse_value
 
 local function parse_string(str, i)
-    i = i + 1 -- skip opening quote
+    i = i + 1
     local out = {}
     local len = #str
     while i <= len do
@@ -19,8 +19,7 @@ local function parse_string(str, i)
         elseif c == '\\' then
             local nxt = str:sub(i + 1, i + 1)
             if nxt == '"' or nxt == '\\' or nxt == '/' then
-                out[#out + 1] = nxt
-                i = i + 2
+                out[#out + 1] = nxt; i = i + 2
             elseif nxt == 'b' then out[#out + 1] = '\b'; i = i + 2
             elseif nxt == 'f' then out[#out + 1] = '\f'; i = i + 2
             elseif nxt == 'n' then out[#out + 1] = '\n'; i = i + 2
@@ -28,17 +27,14 @@ local function parse_string(str, i)
             elseif nxt == 't' then out[#out + 1] = '\t'; i = i + 2
             elseif nxt == 'u' then
                 local hex = str:sub(i + 2, i + 5)
-                local cp = tonumber(hex, 16) or 0
-                out[#out + 1] = utf8.char(cp)
+                out[#out + 1] = utf8.char(tonumber(hex, 16) or 0)
                 i = i + 6
             else
                 error("Invalid escape sequence at index " .. i)
             end
         else
             local next_special = str:find('["\\]', i)
-            if not next_special then
-                error("Unterminated JSON string")
-            end
+            if not next_special then error("Unterminated JSON string") end
             out[#out + 1] = str:sub(i, next_special - 1)
             i = next_special
         end
@@ -108,6 +104,67 @@ end
 function json.decode(str)
     local val, _ = parse_value(str, 1)
     return val
+end
+
+local function escape_str(s)
+    return '"' .. s
+        :gsub('\\', '\\\\')
+        :gsub('"', '\\"')
+        :gsub('\b', '\\b')
+        :gsub('\f', '\\f')
+        :gsub('\n', '\\n')
+        :gsub('\r', '\\r')
+        :gsub('\t', '\\t') .. '"'
+end
+
+local function is_array(t)
+    local count = 0
+    local max_i = 0
+    for k, _ in pairs(t) do
+        if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+            return false
+        end
+        count = count + 1
+        if k > max_i then max_i = k end
+    end
+    return count > 0 and count == max_i
+end
+
+local function encode_value(v)
+    local tv = type(v)
+    if v == nil then
+        return "null"
+    elseif tv == "boolean" then
+        return v and "true" or "false"
+    elseif tv == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then return "0" end
+        if math.type(v) == "integer" then return tostring(v) end
+        return string.format("%.14g", v)
+    elseif tv == "string" then
+        return escape_str(v)
+    elseif tv == "table" then
+        if is_array(v) then
+            local parts = {}
+            for i = 1, #v do
+                parts[i] = encode_value(v[i])
+            end
+            return "[" .. table.concat(parts, ",") .. "]"
+        else
+            local keys = {}
+            for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+            table.sort(keys)
+            local parts = {}
+            for _, k in ipairs(keys) do
+                parts[#parts + 1] = escape_str(k) .. ":" .. encode_value(v[k])
+            end
+            return "{" .. table.concat(parts, ",") .. "}"
+        end
+    end
+    error("Unsupported JSON encode type: " .. tv)
+end
+
+function json.encode(val)
+    return encode_value(val)
 end
 
 return json

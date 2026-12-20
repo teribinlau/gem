@@ -1,13 +1,21 @@
 extends Control
-## 6-Category Collection Codex (with "仅看未收集" filter!) + Display Wall Framing Studio.
-## Players curate slabs onto their shop Display Wall for tip & visitor synergy buffs.
+## Collection Codex ("仅看未收集") + Town NPC Dossier (Zhou Ming quest & Memorial Slabs)
+## + Theme Display Wall Framing Studio (v1.1.0 Polish).
 
 var hud_refs: Dictionary = {}
+var left_tab: String = "codex" # "codex" | "npcs"
 var show_uncollected_only: bool = false
+
 var codex_grid: GridContainer
+var npc_list: VBoxContainer
+var codex_scroll: ScrollContainer
+var npc_scroll: ScrollContainer
 var wall_list: VBoxContainer
 var lbl_wall_buff: Label
 var lbl_codex_progress: Label
+var btn_tab_codex: Button
+var btn_tab_npcs: Button
+var chk_uncol: CheckButton
 
 
 func _ready() -> void:
@@ -40,7 +48,7 @@ func _build_ui() -> void:
 	mid.add_theme_constant_override("separation", 14)
 	root.add_child(mid)
 
-	# LEFT: Collection Codex with Uncollected Filter
+	# LEFT: Codex OR NPC Dossier
 	var left_p := PanelContainer.new()
 	left_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_p.add_theme_stylebox_override("panel", UITheme.make_box(UITheme.COL_PANEL_BLUE, UITheme.COL_BORDER_DARK, 3, 12))
@@ -51,26 +59,46 @@ func _build_ui() -> void:
 	left_p.add_child(lv)
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
 	lv.add_child(hdr)
-	lbl_codex_progress = UITheme.make_label("", UITheme.COL_GOLD, 16)
+
+	btn_tab_codex = UITheme.make_button("卡牌图鉴", UITheme.COL_TEAL, UITheme.COL_TEXT_LIGHT, UITheme.COL_GOLD, 6)
+	btn_tab_codex.pressed.connect(func(): left_tab = "codex"; AudioSynth.play_click(); _refresh_all())
+	hdr.add_child(btn_tab_codex)
+
+	btn_tab_npcs = UITheme.make_button("镇民档案与支线", UITheme.COL_PANEL_DARK, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 6)
+	btn_tab_npcs.pressed.connect(func(): left_tab = "npcs"; AudioSynth.play_click(); _refresh_all())
+	hdr.add_child(btn_tab_npcs)
+
+	lbl_codex_progress = UITheme.make_label("", UITheme.COL_GOLD, 13)
 	lbl_codex_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(lbl_codex_progress)
 
-	var chk_uncol := CheckButton.new()
+	chk_uncol = CheckButton.new()
 	chk_uncol.text = "仅看未收集"
 	chk_uncol.toggled.connect(func(v): show_uncollected_only = v; _refresh_all())
 	hdr.add_child(chk_uncol)
 
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lv.add_child(sc)
+	codex_scroll = ScrollContainer.new()
+	codex_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv.add_child(codex_scroll)
 
 	codex_grid = GridContainer.new()
 	codex_grid.columns = 3
 	codex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	codex_grid.add_theme_constant_override("h_separation", 8)
 	codex_grid.add_theme_constant_override("v_separation", 8)
-	sc.add_child(codex_grid)
+	codex_scroll.add_child(codex_grid)
+
+	npc_scroll = ScrollContainer.new()
+	npc_scroll.visible = false
+	npc_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv.add_child(npc_scroll)
+
+	npc_list = VBoxContainer.new()
+	npc_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	npc_list.add_theme_constant_override("separation", 8)
+	npc_scroll.add_child(npc_list)
 
 	# RIGHT: Theme Display Wall Framing Studio
 	var right_p := PanelContainer.new()
@@ -100,9 +128,16 @@ func _build_ui() -> void:
 
 
 func _refresh_all() -> void:
+	var is_codex := (left_tab == "codex")
+	codex_scroll.visible = is_codex
+	chk_uncol.visible = is_codex
+	npc_scroll.visible = not is_codex
+	btn_tab_codex.add_theme_stylebox_override("normal", UITheme.make_box(UITheme.COL_TEAL if is_codex else UITheme.COL_PANEL_DARK, UITheme.COL_GOLD if is_codex else UITheme.COL_BORDER_DARK, 2, 6))
+	btn_tab_npcs.add_theme_stylebox_override("normal", UITheme.make_box(UITheme.COL_PANEL_DARK if is_codex else UITheme.COL_TEAL, UITheme.COL_BORDER_DARK if is_codex else UITheme.COL_GOLD, 2, 6))
+
+	# 1. Codex grid
 	for ch in codex_grid.get_children():
 		ch.queue_free()
-
 	var owned_n := 0
 	for c in DataRegistry.cards:
 		var cid := String(c["card_id"])
@@ -115,22 +150,82 @@ func _refresh_all() -> void:
 		p.add_theme_stylebox_override("panel", UITheme.make_box(
 			UITheme.COL_CREAM if got else Color("#1D2A46"),
 			UITheme.COL_GOLD if got else Color("#3D4A66"),
-			2, 8
+			2, 6
 		))
 		codex_grid.add_child(p)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 6)
+		p.add_child(hb)
+		if got:
+			var tr := TextureRect.new()
+			tr.texture = UITheme.get_card_texture(cid, String(c["faction"]))
+			tr.custom_minimum_size = Vector2(36, 48)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			hb.add_child(tr)
 		var l := UITheme.make_label(
 			"%s\n%s [%s · E%d]" % [cid, String(c["name_cn"]) if got else "？？？", String(c["rarity"]), int(c["era"])],
 			UITheme.COL_TEXT_INK if got else UITheme.COL_TEXT_MUTED,
 			11
 		)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		p.add_child(l)
+		hb.add_child(l)
 
-	lbl_codex_progress.text = "《秘境纪元》图鉴：%d / %d  |  假卡档案：%d / 5" % [
+	lbl_codex_progress.text = "图鉴 %d/%d | 假卡档案 %d/5" % [
 		owned_n, DataRegistry.cards.size(), GameState.discovered_fakes.size()
 	]
 
-	# Display wall panel
+	# 2. Town NPC Dossier + Zhou Ming Quest + Memorial Autograph Slab
+	for ch in npc_list.get_children():
+		ch.queue_free()
+	var zhou_uid := GameState.find_zhouming_pencil_card()
+	for npc_id in DataRegistry.npcs.keys():
+		var nid := String(npc_id)
+		var npc: Dictionary = DataRegistry.npcs[nid]
+		var aff := int(GameState.npc_affinity.get(nid, 0))
+		var claimed := GameState.claimed_npc_gifts.has(nid)
+
+		var card_p := PanelContainer.new()
+		card_p.add_theme_stylebox_override("panel", UITheme.make_box(UITheme.COL_CREAM, UITheme.COL_BORDER_DARK, 2, 10))
+		npc_list.add_child(card_p)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card_p.add_child(row)
+
+		var info := UITheme.make_label("%s · %s\n好感度：%d / 35%s" % [
+			String(npc["name_cn"]),
+			String(npc["role"]),
+			aff,
+			("  [已获纪念签绘砖]" if claimed else ("  [可领纪念签绘砖!]" if aff >= 35 else "")),
+		], UITheme.COL_TEXT_INK, 12)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+
+		if nid == "zhouming" and not GameState.zhouming_quest_done:
+			if zhou_uid != "":
+				var b_del := UITheme.make_button("交付铅笔字烈焰龙 (+1.2万)", Color("#C45A47"), Color("#FFFFFF"), UITheme.COL_GOLD, 6)
+				b_del.pressed.connect(func():
+					if GameState.deliver_zhouming_quest(zhou_uid):
+						AudioSynth.play_bl10_fanfare()
+						_refresh_all()
+				)
+				row.add_child(b_del)
+			elif GameState.completed_story_events.has("day2_zhouming"):
+				row.add_child(UITheme.make_label("寻卡中：留意旧货箱", Color("#8C4A22"), 11))
+
+		if aff >= 35 and not claimed:
+			var b_gift := UITheme.make_button("领纪念签绘砖", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 6)
+			b_gift.pressed.connect(func():
+				if not GameState.claim_npc_memorial_card(nid).is_empty():
+					AudioSynth.play_bl10_fanfare()
+					_refresh_all()
+			)
+			row.add_child(b_gift)
+
+	# 3. Display wall panel
 	for ch in wall_list.get_children():
 		ch.queue_free()
 	var tdata := DataRegistry.get_shop_tier(GameState.shop_tier)

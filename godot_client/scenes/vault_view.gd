@@ -129,7 +129,7 @@ func _refresh_grid() -> void:
 		p.add_child(vb)
 
 		var tr := TextureRect.new()
-		tr.texture = FACTION_TEXTURES.get(String(card["faction"]), FACTION_TEXTURES["ember"])
+		tr.texture = UITheme.get_card_texture(String(inst["card_id"]), String(card["faction"]))
 		tr.custom_minimum_size = Vector2(84, 112)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -137,7 +137,8 @@ func _refresh_grid() -> void:
 		tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		vb.add_child(tr)
 
-		var title := UITheme.make_label("%s [%s]" % [String(card["name_cn"]), String(card["rarity"])], UITheme.COL_GOLD if is_bl else UITheme.COL_TEXT_INK, 12)
+		var sp_tag := " ★铅笔「明」" if String(inst.get("special_tag", "")) == "zhouming_pencil_ming" else ""
+		var title := UITheme.make_label("%s [%s]%s" % [String(card["name_cn"]), String(card["rarity"]), sp_tag], UITheme.COL_GOLD if is_bl else UITheme.COL_TEXT_INK, 12)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vb.add_child(title)
 

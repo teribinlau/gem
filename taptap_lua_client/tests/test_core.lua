@@ -139,5 +139,15 @@ assert(m_inc.daily_ticket_income > 0, "Museum ticket income must be > 0")
 
 local booted = MainApp.init("data")
 assert(booted.state.day == 1 and #booted.state.active_market_events == 2, "MainApp.init failed")
-print("[PASS] Phase 3 & 4 parity + scripts.main boot exact (Market/Auction/Gacha/Wall/Apprentice/Museum)")
-print("=== ALL LUA 5.4 PHASE 1-4 TESTS PASSED ===")
+
+-- 8. Polish: json.encode & SaveManager v3 cloud-save round-trip
+local SaveManager = require("scripts.save_manager")
+booted.state.gold = 987654
+booted.state.skill_levels.steady_hand = 3
+booted.state.zhouming_quest_done = true
+local encoded = SaveManager.serialize(booted.state)
+local restored, err = SaveManager.deserialize(encoded)
+assert(err == nil and restored ~= nil, "SaveManager deserialize failed: " .. tostring(err))
+assert(restored.save_version == 3 and restored.gold == 987654 and restored.skill_levels.steady_hand == 3 and restored.zhouming_quest_done == true, "SaveManager round-trip mismatch")
+print("[PASS] Phase 3 & 4 + SaveManager v3 json.encode/decode round-trip exact")
+print("=== ALL LUA 5.4 v1.1.0 TESTS PASSED ===")

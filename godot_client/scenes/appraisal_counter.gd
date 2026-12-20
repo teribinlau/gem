@@ -1,16 +1,12 @@
 extends Control
-## Interactive Multi-Tool Appraisal Counter & 「识破！」 Haggle Workbench.
-## Uses lens_inspect.gdshader to inspect raw cards for authentic flaws & fakes,
-## awards reputation + fake archive unlocks for catching counterfeits,
-## and feeds bought cards straight to Vault or Craft Workshop.
+## Interactive Multi-Tool Appraisal Counter & 「识破！」 Haggle Workbench (v1.1.0 Polish).
+## Upgrades:
+## - True spatial defect hotspot scanning! Sweep the lens over the actual flawed area
+##   (expanded by Eagle Eye skill tree) to uncover clues, plus accessibility quick-assist toggle
+## - Unique per-card pixel artwork (by_id/<card_id>.png)
+## - Full AudioSynth feedback (clicks, discovery chimes, heavy 「识破！」 stamp SFX)
 
 const LENS_SHADER := preload("res://shaders/lens_inspect.gdshader")
-const FACTION_TEXTURES := {
-	"ember": preload("res://assets/textures/cards/card_ember_dragon.png"),
-	"tide": preload("res://assets/textures/cards/card_tide_leviathan.png"),
-	"verdant": preload("res://assets/textures/cards/card_verdant_treant.png"),
-	"astral": preload("res://assets/textures/cards/card_astral_oracle.png"),
-}
 
 const TOOL_ORDER := [
 	["loupe_40x", "40x 放大镜", 1],
@@ -22,12 +18,32 @@ const TOOL_ORDER := [
 	["scale_001g", "0.01g 电子秤", 0],
 ]
 
+# Authentic spatial hotspot coordinates on the card UV (0..1, 0..1)
+const DEFECT_HOTSPOTS := {
+	"inked_edge": Vector2(0.10, 0.88),
+	"edge_whitening": Vector2(0.08, 0.50),
+	"silvering_edge": Vector2(0.92, 0.48),
+	"corner_ding": Vector2(0.90, 0.08),
+	"crease_shallow": Vector2(0.62, 0.42),
+	"crease_spine": Vector2(0.50, 0.50),
+	"dent_nail": Vector2(0.38, 0.58),
+	"print_line": Vector2(0.62, 0.42),
+	"micro_scratch": Vector2(0.50, 0.44),
+	"surface_grime": Vector2(0.46, 0.52),
+	"light_warp": Vector2(0.50, 0.50),
+	"off_center": Vector2(0.14, 0.50),
+	"reprint_spoof": Vector2(0.50, 0.14),
+	"no_black_core": Vector2(0.54, 0.46),
+	"blurry_rosette": Vector2(0.50, 0.40),
+}
+
 var hud_refs: Dictionary = {}
 var offer: Dictionary = {}
 var card_data: Dictionary = {}
 var active_tool_id: String = "loupe_40x"
-var detected_defects: Dictionary = {} # defect_id -> true (hovered with valid tool)
+var detected_defects: Dictionary = {}
 var measured_weight_g: float = 0.0
+var scan_radius: float = 0.24
 
 var card_rect: TextureRect
 var lens_mat: ShaderMaterial
@@ -51,7 +67,9 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_hub.tscn")
 		return
 	card_data = DataRegistry.get_card(String(offer.get("card_id", "AC96-004")))
-	# Simulate plastic fake weight deviation if counterfeit
+	var bonuses := GameState.get_furniture_bonuses()
+	scan_radius = 0.24 + float(bonuses.get("eagle_eye_radius_bonus", 0.0))
+
 	var std_w := float(card_data.get("standard_weight_g", 2.04))
 	var defs: Array = offer.get("true_defects", [])
 	measured_weight_g = std_w + (0.62 if ("wrong_weight_plastic" in defs) else 0.01)
@@ -117,13 +135,13 @@ func _build_ui() -> void:
 	lbl_patience = UITheme.make_label("", UITheme.COL_TEXT_LIGHT, 13)
 	lv.add_child(lbl_patience)
 
-	lv.add_child(UITheme.make_label("已发现破绽线索（点「指证」砍价）：", UITheme.COL_TEXT_MUTED, 12))
+	lv.add_child(UITheme.make_label("已扫出破绽线索（点「指证」砍价）：", UITheme.COL_TEXT_MUTED, 12))
 	clue_box = VBoxContainer.new()
 	clue_box.add_theme_constant_override("separation", 6)
 	clue_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(clue_box)
 
-	# CENTER: Velvet Appraisal Mat + Interactive Lens Card
+	# CENTER: Velvet Appraisal Mat + Interactive Hotspot Lens Card
 	var center_p := PanelContainer.new()
 	center_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_p.add_theme_stylebox_override("panel", UITheme.make_box(Color("#1A4338"), Color("#6C492A"), 5, 14))
@@ -151,19 +169,19 @@ func _build_ui() -> void:
 	card_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	card_rect.texture = FACTION_TEXTURES.get(String(card_data.get("faction", "ember")), FACTION_TEXTURES["ember"])
+	card_rect.texture = UITheme.get_card_texture(String(card_data.get("card_id", "AC96-004")), String(card_data.get("faction", "ember")))
 	lens_mat = ShaderMaterial.new()
 	lens_mat.shader = LENS_SHADER
+	lens_mat.set_shader_parameter("lens_radius", clampf(scan_radius, 0.20, 0.36))
 	card_rect.material = lens_mat
 	card_rect.gui_input.connect(_on_card_lens_input)
 	center_wrap.add_child(card_rect)
 
-	lbl_log = UITheme.make_label("把鼠标移到卡面上扫一扫，换右侧不同工具查破绽！", Color("#AEEAD4"), 12)
+	lbl_log = UITheme.make_label("移动鼠标把镜片扫过卡面边缘、四角与中心，找出破绽热点！", Color("#AEEAD4"), 12)
 	lbl_log.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cv.add_child(lbl_log)
 
-	# Bottom Actions
 	var act_row := HBoxContainer.new()
 	act_row.add_theme_constant_override("separation", 8)
 	cv.add_child(act_row)
@@ -185,29 +203,33 @@ func _build_ui() -> void:
 
 	# RIGHT: Tool Bar & Scale Readout
 	var right_p := PanelContainer.new()
-	right_p.custom_minimum_size = Vector2(215, 0)
+	right_p.custom_minimum_size = Vector2(220, 0)
 	right_p.add_theme_stylebox_override("panel", UITheme.make_box(UITheme.COL_PANEL_DARK, UITheme.COL_BORDER_DARK, 3, 10))
 	mid.add_child(right_p)
 
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 8)
+	rv.add_theme_constant_override("separation", 7)
 	right_p.add_child(rv)
 	rv.add_child(UITheme.make_label("鉴卡工具箱", UITheme.COL_GOLD, 15))
 
 	for tspec in TOOL_ORDER:
 		var tid := String(tspec[0])
 		var tname := String(tspec[1])
-		var owned := tid in GameState.unlocked_tools
+		var owned: bool = tid in GameState.unlocked_tools
 		var btn := UITheme.make_button(
 			tname if owned else "%s (未购)" % tname,
 			UITheme.COL_PANEL_BLUE if owned else Color("#3A4150"),
 			UITheme.COL_TEXT_LIGHT,
 			UITheme.COL_BORDER_DARK,
-			7
+			6
 		)
 		btn.pressed.connect(func(): _on_tool_btn(tid))
 		rv.add_child(btn)
 		tool_buttons[tid] = btn
+
+	var btn_assist := UITheme.make_button("辅助全卡快扫", Color("#345078"), UITheme.COL_CREAM, UITheme.COL_BORDER_DARK, 6)
+	btn_assist.pressed.connect(func(): _scan_defects_with_tool(active_tool_id, Vector2(-1, -1), true))
+	rv.add_child(btn_assist)
 
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -216,11 +238,11 @@ func _build_ui() -> void:
 	var scale_box := PanelContainer.new()
 	scale_box.add_theme_stylebox_override("panel", UITheme.make_box(Color("#121A24"), Color("#4D6A8A"), 2, 8))
 	rv.add_child(scale_box)
-	lbl_scale_readout = UITheme.make_label("电子秤：待测", Color("#7EFFC2"), 13)
+	lbl_scale_readout = UITheme.make_label("电子秤：待测", Color("#7EFFC2"), 12)
 	scale_box.add_child(lbl_scale_readout)
 
-	var btn_back := UITheme.make_button("← 返回店铺", UITheme.COL_PANEL_BLUE, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 8)
-	btn_back.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main_hub.tscn"))
+	var btn_back := UITheme.make_button("← 返回店铺", UITheme.COL_PANEL_BLUE, UITheme.COL_TEXT_LIGHT, UITheme.COL_BORDER_DARK, 7)
+	btn_back.pressed.connect(func(): AudioSynth.play_click(); get_tree().change_scene_to_file("res://scenes/main_hub.tscn"))
 	rv.add_child(btn_back)
 
 
@@ -241,13 +263,15 @@ func _configure_lens_flags() -> void:
 func _on_tool_btn(tid: String) -> void:
 	if tid not in GameState.unlocked_tools:
 		if GameState.buy_tool(tid):
-			lbl_log.text = "已就地购入【%s】！继续检验吧。" % String(DataRegistry.tools[tid]["name_cn"])
+			AudioSynth.play_hit_perfect()
+			lbl_log.text = "已就地购入【%s】！移动镜片扫扫卡片。" % String(DataRegistry.tools[tid]["name_cn"])
 			UITheme.refresh_top_hud(hud_refs)
 			_select_tool(tid)
 		else:
 			var cost := int(DataRegistry.tools[tid]["cost"])
 			lbl_log.text = "未购买该工具（需要 %s 金币）。" % Valuation.format_gold(cost)
 		return
+	AudioSynth.play_click()
 	_select_tool(tid)
 
 
@@ -256,26 +280,25 @@ func _select_tool(tid: String) -> void:
 	var mode_num := 0
 	for tspec in TOOL_ORDER:
 		var k := String(tspec[0])
-		var owned := k in GameState.unlocked_tools
+		var owned: bool = k in GameState.unlocked_tools
 		var btn: Button = tool_buttons[k]
 		btn.text = String(tspec[1]) if owned else "%s (买 %s)" % [String(tspec[1]), Valuation.format_gold(int(DataRegistry.tools[k]["cost"]))]
 		btn.add_theme_stylebox_override("normal", UITheme.make_box(
 			UITheme.COL_TEAL if k == tid else (UITheme.COL_PANEL_BLUE if owned else Color("#3A4150")),
 			UITheme.COL_GOLD if k == tid else UITheme.COL_BORDER_DARK,
-			2, 7
+			2, 6
 		))
 		if k == tid:
 			mode_num = int(tspec[2])
 	lens_mat.set_shader_parameter("tool_mode", mode_num)
 
-	# Run immediate scan for tool feedback (scale / defects)
 	if tid == "scale_001g":
 		var std_w := float(card_data.get("standard_weight_g", 2.04))
 		var diff := absf(measured_weight_g - std_w)
 		lbl_scale_readout.text = "电子秤：%.2fg\n标准：%.2fg %s" % [measured_weight_g, std_w, "(异常!)" if diff > 0.25 else "(正常)"]
-		_scan_defects_with_tool(tid)
+		_scan_defects_with_tool(tid, Vector2(0.5, 0.5), true)
 	else:
-		_scan_defects_with_tool(tid)
+		lbl_log.text = "已切换【%s】，请移动鼠标扫过卡面四周与中心查找破绽！" % String(DataRegistry.tools[tid]["name_cn"])
 
 
 func _on_card_lens_input(event: InputEvent) -> void:
@@ -283,22 +306,37 @@ func _on_card_lens_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		var sz := card_rect.size
 		if sz.x > 1.0 and sz.y > 1.0:
-			var nx := clampf(mm.position.x / sz.x, 0.0, 1.0)
-			var ny := clampf(mm.position.y / sz.y, 0.0, 1.0)
-			lens_mat.set_shader_parameter("lens_pos", Vector2(nx, ny))
+			var uv := Vector2(clampf(mm.position.x / sz.x, 0.0, 1.0), clampf(mm.position.y / sz.y, 0.0, 1.0))
+			lens_mat.set_shader_parameter("lens_pos", uv)
+			_scan_defects_with_tool(active_tool_id, uv, false)
 
 
-func _scan_defects_with_tool(tid: String) -> void:
-	var found_any := false
+func _scan_defects_with_tool(tid: String, lens_uv: Vector2, force_all: bool) -> void:
+	var newly_found := false
+	var near_hint := false
 	for did in offer.get("true_defects", []):
-		var res := AppraisalEngine.check_tool_detects(tid, String(did), DataRegistry.defects_by_id)
-		if bool(res["detected"]):
-			detected_defects[String(did)] = true
-			lbl_log.text = "发现破绽：【%s】！%s" % [String(res["defect_name"]), String(res["tip"])]
-			found_any = true
-	if not found_any:
-		lbl_log.text = "【%s】扫查完毕，暂未发现对应破绽，试试其他工具。" % String(DataRegistry.tools[tid]["name_cn"])
-	_rebuild_clue_buttons()
+		var did_s := String(did)
+		if detected_defects.has(did_s):
+			continue
+		var res := AppraisalEngine.check_tool_detects(tid, did_s, DataRegistry.defects_by_id)
+		if not bool(res["detected"]):
+			continue
+		var hs: Vector2 = DEFECT_HOTSPOTS.get(did_s, Vector2(0.5, 0.5))
+		var d_dist := lens_uv.distance_to(hs) if not force_all else 0.0
+		if force_all or d_dist <= scan_radius:
+			detected_defects[did_s] = true
+			newly_found = true
+			AudioSynth.play_hit_perfect()
+			lbl_log.text = "★ 扫出破绽：【%s】！%s" % [String(res["defect_name"]), String(res["tip"])]
+		elif d_dist <= scan_radius * 1.75:
+			near_hint = true
+
+	if newly_found:
+		_rebuild_clue_buttons()
+	elif near_hint:
+		lbl_log.text = "【%s】附近似乎有微弱异常，再把镜片靠过去一点……" % String(DataRegistry.tools[tid]["name_cn"])
+	elif force_all and detected_defects.is_empty():
+		lbl_log.text = "【%s】未检出破绽，换其他工具试试。" % String(DataRegistry.tools[tid]["name_cn"])
 
 
 func _rebuild_clue_buttons() -> void:
@@ -325,14 +363,17 @@ func _on_spot(defect_id: String) -> void:
 	var res := AppraisalEngine.evaluate_spot(offer, defect_id, DataRegistry.defects_by_id)
 	offer = res["offer"]
 	if bool(res["ok"]):
+		AudioSynth.play_spot_stamp()
 		lbl_stamp.text = "【%s】" % String(res["stamp_text"])
 		lbl_stamp.visible = true
-		lbl_stamp.scale = Vector2(1.4, 1.4)
+		lbl_stamp.scale = Vector2(1.45, 1.45)
 		create_tween().tween_property(lbl_stamp, "scale", Vector2.ONE, 0.18)
 		lbl_log.text = "指证成功！报价立降 %d%% → %s 金币！" % [int(res["discount_pct"]), Valuation.format_gold(int(res["new_price"]))]
 		if bool(res["is_fake"]) or bool(res["is_tampered"]):
 			GameState.discovered_fakes[defect_id] = true
+			GameState.save_to_disk()
 	else:
+		AudioSynth.play_hit_miss()
 		lbl_log.text = String(res["tip"])
 	_refresh_offer_ui()
 	_rebuild_clue_buttons()
@@ -342,10 +383,13 @@ func _on_haggle() -> void:
 	var res := AppraisalEngine.push_haggle(offer, 0.12)
 	offer = res["offer"]
 	if bool(res["ok"]):
+		AudioSynth.play_click()
 		lbl_log.text = "砍价成功！卖家松口至 %s 金币。" % Valuation.format_gold(int(res["new_price"]))
 	elif String(res["reason"]) == "no_patience":
+		AudioSynth.play_hit_miss()
 		lbl_log.text = "卖家没耐心了，快决定买不买吧。"
 	else:
+		AudioSynth.play_click()
 		lbl_log.text = "卖家底线很硬，只愿让步到 %s 金币。" % Valuation.format_gold(int(res["new_price"]))
 	_refresh_offer_ui()
 
@@ -355,24 +399,29 @@ func _on_buy() -> void:
 	if GameState.gold < price:
 		lbl_log.text = "金币不足！需要 %s 金币。" % Valuation.format_gold(price)
 		return
+	AudioSynth.play_click()
 	GameState.gold -= price
 	var inst := GameState.add_card_instance(String(offer["card_id"]), offer["true_defects"], String(offer["title"]))
 	offer["completed"] = true
 	offer["outcome"] = "已购入 (-%s)" % Valuation.format_gold(price)
 	GameState.update_visitor(offer)
 	GameState.active_card_uid = String(inst["uid"])
+	GameState.save_to_disk()
 	get_tree().change_scene_to_file("res://scenes/craft_workshop.tscn")
 
 
 func _on_reject() -> void:
 	var is_fake := bool(offer.get("known_fake", false)) or bool(offer.get("known_tampered", false))
 	if is_fake:
+		AudioSynth.play_bl10_fanfare()
 		GameState.reputation += 25
 		offer["outcome"] = "识破假货 (+25声望)"
 	else:
+		AudioSynth.play_click()
 		offer["outcome"] = "已婉拒"
 	offer["completed"] = true
 	GameState.update_visitor(offer)
+	GameState.save_to_disk()
 	get_tree().change_scene_to_file("res://scenes/main_hub.tscn")
 
 

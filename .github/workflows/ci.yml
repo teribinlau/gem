@@ -1,0 +1,40 @@
+name: Pixel Slab Shop CI (Data + Lua 5.4 + Godot 4.3)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.4 & Python Pillow check
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.4 unzip
+
+      - name: Validate canonical JSON data & dual-engine mirrors
+        run: python3 scripts/sync_data.py --check
+
+      - name: Run TapTap制造 Lua 5.4 full parity & Save v3 tests
+        run: (cd taptap_lua_client && lua5.4 tests/test_core.lua)
+
+      - name: Download Godot 4.3-stable headless Linux binary
+        run: |
+          curl -sSL -o godot4.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q godot4.zip -d godot_bin
+          chmod +x godot_bin/Godot_v4.3-stable_linux.x86_64
+
+      - name: Import project & run Godot 4.3 headless test suites
+        run: |
+          GODOT=./godot_bin/Godot_v4.3-stable_linux.x86_64
+          $GODOT --headless --path godot_client --import --quit
+          $GODOT --headless --path godot_client --script res://tests/test_core.gd
+          $GODOT --headless --path godot_client --script res://tests/test_phase2.gd
+          $GODOT --headless --path godot_client --script res://tests/test_phase3_4.gd
+          $GODOT --headless --path godot_client --script res://tests/test_polish.gd

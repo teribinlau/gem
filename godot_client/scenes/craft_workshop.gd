@@ -1,8 +1,11 @@
 extends Control
-## Restoration Planning & Dual-Mode (Rhythm / Relaxed Slider) Craft Workshop.
-## Left side shows the live 3D SlabRig updating wear uniforms on every beat/hit.
-## Right side handles restoration plan, blueprint lock & resonance preview,
-## and the tactile 6-step restoration minigame emitting a unified CraftResult.
+## Restoration Planning & Dual-Mode Craft Workshop (v1.1.0 Polish).
+## Fixes & Upgrades:
+## - Enforces GameState.unlocked_blueprints gate (no free unowned legacy blueprints!)
+## - Applies GameState.audio_offset_ms directly into rhythm hit timing!
+## - Drives note speed & procedural AudioSynth quarter-note BPM beats from blueprint's rhythm_bpm
+## - Adds Master Refiner Bench safety net (spend gold to refine non-Altered card -> 10.0 / BL-10)
+## - Adds hit flash Juice feedback + AudioSynth perfect/miss chimes
 
 const SLAB_RIG_SCENE := preload("res://scenes/slab_rig.tscn")
 const OUTLINE_SHADER := preload("res://shaders/pixel_outline_post.gdshader")
@@ -20,6 +23,7 @@ var hud_refs: Dictionary = {}
 var card_inst: Dictionary = {}
 var card_data: Dictionary = {}
 var slab_rig: SlabRig
+var available_blueprints: Array[Dictionary] = []
 
 var opt_card_pick: OptionButton
 var opt_blueprint: OptionButton
@@ -29,8 +33,8 @@ var lbl_preview: Label
 var lbl_mode_tag: Label
 var lbl_feedback: Label
 var lbl_progress: Label
+var btn_master_refine: Button
 
-# Panels
 var plan_box: VBoxContainer
 var game_box: VBoxContainer
 var track_canvas: Control
@@ -44,11 +48,17 @@ var step_index: int = 0
 var step_scores: Array[float] = []
 var overpressure_faults: int = 0
 var combo: int = 0
-var note_pos: float = 0.0 # 0.0 -> 1.0 (gold hit line at 0.72)
-var current_note_type: int = 0 # 0=orange (press/burnish), 1=cyan (dust/seal)
+var note_pos: float = 0.0
+var note_speed: float = 0.62
+var current_note_type: int = 0
 var slider_pos: float = 0.0
 var slider_dir: float = 1.0
 var furniture_bonuses: Dictionary = {}
+var beat_interval_s: float = 0.6
+var beat_accum: float = 0.0
+var beat_count: int = 0
+var flash_timer: float = 0.0
+var flash_color: Color = Color.WHITE
 
 
 func _ready() -> void:
@@ -137,12 +147,12 @@ func _build_ui() -> void:
 	plan_box.add_theme_constant_override("separation", 8)
 	rv.add_child(plan_box)
 
-	plan_box.add_child(UITheme.make_label("修复规划与卡砖蓝图（可锁定配方省心复用）", UITheme.COL_GOLD, 16))
+	plan_box.add_child(UITheme.make_label("修复规划与已解锁蓝图（未解锁请去店铺/星尘引航获取）", UITheme.COL_GOLD, 15))
 	opt_card_pick = OptionButton.new()
 	opt_card_pick.item_selected.connect(func(_i): _refresh_selected_card())
 	plan_box.add_child(opt_card_pick)
 
-	plan_box.add_child(UITheme.make_label("选择封装蓝图：", UITheme.COL_TEXT_MUTED, 12))
+	plan_box.add_child(UITheme.make_label("选择已解锁封装蓝图：", UITheme.COL_TEXT_MUTED, 12))
 	var bp_row := HBoxContainer.new()
 	plan_box.add_child(bp_row)
 	opt_blueprint = OptionButton.new()
@@ -151,10 +161,10 @@ func _build_ui() -> void:
 	bp_row.add_child(opt_blueprint)
 
 	chk_lock_bp = CheckButton.new()
-	chk_lock_bp.text = "锁定此蓝图"
+	chk_lock_bp.text = "锁定蓝图"
 	chk_lock_bp.toggled.connect(func(v):
-		if v and opt_blueprint.selected >= 0:
-			GameState.locked_blueprint_id = String(DataRegistry.blueprints[opt_blueprint.selected]["blueprint_id"])
+		if v and opt_blueprint.selected >= 0 and opt_blueprint.selected < available_blueprints.size():
+			GameState.locked_blueprint_id = String(available_blueprints[opt_blueprint.selected]["blueprint_id"])
 		else:
 			GameState.locked_blueprint_id = ""
 	)
@@ -171,19 +181,29 @@ func _build_ui() -> void:
 
 	var mode_row := HBoxContainer.new()
 	plan_box.add_child(mode_row)
-	lbl_mode_tag = UITheme.make_label("", Color("#8DF2C4"), 13)
+	lbl_mode_tag = UITheme.make_label("", Color("#8DF2C4"), 12)
 	lbl_mode_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_row.add_child(lbl_mode_tag)
 	var btn_switch := UITheme.make_button("切换操作模式", UITheme.COL_PANEL_DARK, UITheme.COL_TEXT_LIGHT, UITheme.COL_GOLD, 6)
 	btn_switch.pressed.connect(func():
 		GameState.control_mode = "slider" if GameState.control_mode == "rhythm" else "rhythm"
+		AudioSynth.play_click()
 		_update_plan_preview()
 	)
 	mode_row.add_child(btn_switch)
 
-	var btn_start := UITheme.make_button("开始手作护理与超声波封砖 →", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 10)
+	var cta_row := HBoxContainer.new()
+	cta_row.add_theme_constant_override("separation", 8)
+	plan_box.add_child(cta_row)
+
+	var btn_start := UITheme.make_button("开始手作护理与封装 →", UITheme.COL_GOLD, UITheme.COL_TEXT_INK, UITheme.COL_GOLD_DARK, 10)
+	btn_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_start.pressed.connect(_start_craft_minigame)
-	plan_box.add_child(btn_start)
+	cta_row.add_child(btn_start)
+
+	btn_master_refine = UITheme.make_button("大师精修台兜底", Color("#7A46B8"), UITheme.COL_TEXT_LIGHT, UITheme.COL_GOLD, 10)
+	btn_master_refine.pressed.connect(_on_master_refine)
+	cta_row.add_child(btn_master_refine)
 
 	# --- ACTIVE MINIGAME PHASE ---
 	game_box = VBoxContainer.new()
@@ -239,21 +259,33 @@ func _populate_pickers() -> void:
 	if opt_card_pick.item_count > 0:
 		opt_card_pick.select(sel_idx)
 
+	# Strictly gate blueprint selector to GameState.unlocked_blueprints!
 	opt_blueprint.clear()
+	available_blueprints.clear()
 	var bp_sel := 0
-	for i in range(DataRegistry.blueprints.size()):
-		var b := DataRegistry.blueprints[i]
-		opt_blueprint.add_item("%s | %s" % [b["blueprint_id"], b["name_cn"]])
-		if GameState.locked_blueprint_id != "" and String(b["blueprint_id"]) == GameState.locked_blueprint_id:
-			bp_sel = i
-			chk_lock_bp.set_pressed_no_signal(true)
+	for b in DataRegistry.blueprints:
+		var bid := String(b["blueprint_id"])
+		if bid in GameState.unlocked_blueprints:
+			var idx := available_blueprints.size()
+			available_blueprints.append(b)
+			opt_blueprint.add_item("%s | %s (BPM %d)" % [bid, b["name_cn"], int(b.get("rhythm_bpm", 96))])
+			if GameState.locked_blueprint_id != "" and bid == GameState.locked_blueprint_id:
+				bp_sel = idx
+				chk_lock_bp.set_pressed_no_signal(true)
 	if opt_blueprint.item_count > 0:
 		opt_blueprint.select(bp_sel)
+
+
+func _selected_blueprint() -> Dictionary:
+	if available_blueprints.is_empty():
+		return DataRegistry.get_blueprint("SLAB-001")
+	return available_blueprints[clampi(opt_blueprint.selected, 0, available_blueprints.size() - 1)]
 
 
 func _refresh_selected_card() -> void:
 	if GameState.inventory_cards.is_empty():
 		lbl_preview.text = "仓库暂无卡牌，请先去店铺收卡或翻旧货箱！"
+		btn_master_refine.disabled = true
 		return
 	var idx := clampi(opt_card_pick.selected, 0, GameState.inventory_cards.size() - 1)
 	card_inst = GameState.inventory_cards[idx]
@@ -273,8 +305,8 @@ func _chosen_methods() -> Array[String]:
 func _update_plan_preview() -> void:
 	if card_data.is_empty():
 		return
-	var bp: Dictionary = DataRegistry.blueprints[clampi(opt_blueprint.selected, 0, DataRegistry.blueprints.size() - 1)]
-	slab_rig.configure_card(card_data, bp, String(card_inst.get("grade_key", "8.0")))
+	var bp := _selected_blueprint()
+	slab_rig.configure_card(card_data, bp, String(card_inst.get("grade_key", "8.0")), bool(card_inst.get("is_pop1", false)))
 
 	var defs: Array = card_inst.get("defects", [])
 	slab_rig.set_condition(
@@ -294,19 +326,56 @@ func _update_plan_preview() -> void:
 
 	lbl_preview.text = (
 		"当前破绽：%s\n" % (", ".join(def_names) if not def_names.is_empty() else "无明显瑕疵（满十胚子！）") +
-		"美学共鸣：×%.2f  |  预估修毁 Altered 风险：%.1f%%（家具已减免 %.0f%%）" % [
+		"美学共鸣：×%.2f  |  预估修毁 Altered 风险：%.1f%%（设备+稳手已减免 %.0f%%）\n" % [
 			res_m, risk * 100.0, float(furniture_bonuses["altered_reduction_pct"])
-		]
+		] +
+		"已解锁蓝图：%d / %d（更多请去店铺购买或星尘引航抽取）" % [available_blueprints.size(), DataRegistry.blueprints.size()]
 	)
 	if GameState.control_mode == "rhythm":
-		lbl_mode_tag.text = "当前：【节奏音游模式】EX 可冲刺 BL-10 黑标满十（金线增益 +%.0f%%）" % float(furniture_bonuses["rhythm_gold_line_pct"])
+		lbl_mode_tag.text = "【节奏音游】BPM %d · 校准 %+dms · 金线 +%.0f%%" % [
+			int(bp.get("rhythm_bpm", 96)), GameState.audio_offset_ms, float(furniture_bonuses["rhythm_gold_line_pct"])
+		]
 	else:
-		lbl_mode_tag.text = "当前：【舒缓滑条模式】零压力稳拿高分（成功区 +%.0f%%）" % float(furniture_bonuses["slider_zone_pct"])
+		lbl_mode_tag.text = "【舒缓滑条】零压力稳拿高分 · 绿区 +%.0f%%" % float(furniture_bonuses["slider_zone_pct"])
+
+	var fee := GameState.get_master_refine_cost(card_inst)
+	var cur_g := String(card_inst.get("grade_key", "7.0"))
+	btn_master_refine.text = "大师精修 (%s→%s)" % [Valuation.format_gold(fee), "BL-10" if cur_g == "10.0" else "10.0"]
+	btn_master_refine.disabled = (cur_g == "Altered" or cur_g == "BL-10" or GameState.gold < fee)
+
+
+func _on_master_refine() -> void:
+	var res := GameState.master_refine_card(String(card_inst["uid"]))
+	if bool(res.get("ok", false)):
+		AudioSynth.play_bl10_fanfare()
+		var upd: Dictionary = res["card"]
+		GameState.last_grading_report = {
+			"card_uid": String(upd["uid"]),
+			"craft_rank": "大师精修",
+			"quality_score": 1.05,
+			"grade_key": String(upd["grade_key"]),
+			"is_black_label": String(upd["grade_key"]) == "BL-10",
+			"subgrades": upd["subgrades"],
+			"pop_count": int(upd["pop_count"]),
+			"is_pop1": bool(upd["is_pop1"]),
+			"valuation": GameState.get_card_valuation(upd),
+		}
+		get_tree().change_scene_to_file("res://scenes/grading_reveal.tscn")
+	else:
+		AudioSynth.play_hit_miss()
+		lbl_preview.text = "无法精修（可能金币不足、已达满十或为 Altered 判伪卡）。"
 
 
 func _start_craft_minigame() -> void:
 	if card_data.is_empty():
 		return
+	var bp := _selected_blueprint()
+	var bpm := float(bp.get("rhythm_bpm", 96))
+	beat_interval_s = 60.0 / maxf(bpm, 60.0)
+	note_speed = clampf(bpm / 155.0, 0.52, 0.86)
+	beat_accum = 0.0
+	beat_count = 0
+
 	plan_box.visible = false
 	game_box.visible = true
 	is_playing = true
@@ -318,24 +387,33 @@ func _start_craft_minigame() -> void:
 	current_note_type = 0
 	slider_pos = 0.05
 	slider_dir = 1.0
+	flash_timer = 0.0
 
 	var is_r := GameState.control_mode == "rhythm"
 	btn_hit_orange.visible = is_r
 	btn_hit_cyan.visible = is_r
 	btn_slider_lock.visible = not is_r
-	lbl_feedback.text = "音符到达金线时按 [A 橙 / L 青]！" if is_r else "游标滑入绿区时按 [Space / 点击]！"
+	lbl_feedback.text = "听鼓点！音符到金线按 [A 橙 / L 青]（BPM %d）" % int(bpm) if is_r else "游标滑入绿区时按 [Space / 点击]！"
 	lbl_progress.text = "工序 1 / %d" % TOTAL_STEPS
 
 
 func _process(delta: float) -> void:
 	if not is_playing:
 		return
+	if flash_timer > 0.0:
+		flash_timer = maxf(flash_timer - delta, 0.0)
+
 	if GameState.control_mode == "rhythm":
-		note_pos += delta * 0.62
+		beat_accum += delta
+		if beat_accum >= beat_interval_s:
+			beat_accum -= beat_interval_s
+			beat_count += 1
+			AudioSynth.play_beat_tick((beat_count % 4) == 1)
+		note_pos += delta * note_speed
 		if note_pos >= 1.05:
 			_record_step(0.15, "MISS", true)
 	else:
-		var slow := 1.0 - clampf(float(furniture_bonuses["slider_slow_pct"]) / 100.0, 0.0, 0.45)
+		var slow := 1.0 - clampf(float(furniture_bonuses["slider_slow_pct"]) / 100.0, 0.0, 0.48)
 		slider_pos += delta * 1.15 * slow * slider_dir
 		if slider_pos >= 1.0:
 			slider_pos = 1.0
@@ -365,7 +443,8 @@ func _on_rhythm_hit(key_type: int) -> void:
 	if not is_playing:
 		return
 	var target_pos := 0.72
-	var delta_ms := (note_pos - target_pos) * 1000.0
+	# Apply player's Bluetooth audio calibration offset directly to timing window!
+	var delta_ms := ((note_pos - target_pos) / maxf(note_speed, 0.1)) * 1000.0 + float(GameState.audio_offset_ms)
 	var line_bonus := 1.0 + float(furniture_bonuses["rhythm_gold_line_pct"]) / 100.0
 	var perf_ms := (55.0 + float(furniture_bonuses["perfect_ms_bonus"])) * line_bonus
 	var good_ms := 145.0 * line_bonus
@@ -388,10 +467,14 @@ func _record_step(score: float, label: String, is_fault: bool) -> void:
 	if is_fault:
 		overpressure_faults += 1
 		combo = 0
+		flash_color = Color("#FF4A4A")
+		AudioSynth.play_hit_miss()
 	else:
 		combo += 1
+		flash_color = Color("#FFE066") if score >= 0.90 else Color("#5CE6B4")
+		AudioSynth.play_hit_perfect()
+	flash_timer = 0.16
 	step_index += 1
-	# Smoothly polish the live 3D card as steps complete!
 	var prog := float(step_index) / float(TOTAL_STEPS)
 	slab_rig.set_condition(0.8 * (1.0 - prog), 0.85 * (1.0 - prog), 0.75 * (1.0 - prog), 0.35 + 0.65 * prog)
 	lbl_feedback.text = "%s！（连击 %d）" % [label, combo]
@@ -407,7 +490,7 @@ func _record_step(score: float, label: String, is_fault: bool) -> void:
 func _finish_craft() -> void:
 	is_playing = false
 	var craft_res := CraftSession.build_craft_result(step_scores, overpressure_faults, GameState.control_mode)
-	var bp: Dictionary = DataRegistry.blueprints[clampi(opt_blueprint.selected, 0, DataRegistry.blueprints.size() - 1)]
+	var bp := _selected_blueprint()
 	var roll := randf()
 	var grade_res := GradingEngine.apply_restoration_and_grade(
 		card_inst.get("defects", []),
@@ -435,6 +518,7 @@ func _finish_craft() -> void:
 	GameState.update_card_instance(upd)
 	GameState.active_card_uid = String(upd["uid"])
 	GameState.reputation += 35 if g_key == "BL-10" else (15 if g_key == "10.0" else 5)
+	GameState.save_to_disk()
 	GameState.last_grading_report = {
 		"card_uid": String(upd["uid"]),
 		"craft_rank": String(craft_res["rank_label"]),
@@ -453,6 +537,10 @@ func _draw_minigame_track() -> void:
 	var w := track_canvas.size.x
 	var h := track_canvas.size.y
 	track_canvas.draw_rect(Rect2(0, 0, w, h), Color("#10203E"), true)
+	if flash_timer > 0.0:
+		var fc := flash_color
+		fc.a = clampf(flash_timer * 2.5, 0.0, 0.38)
+		track_canvas.draw_rect(Rect2(2, 2, w - 4, h - 4), fc, true)
 	track_canvas.draw_rect(Rect2(0, 0, w, h), UITheme.COL_GOLD, false, 2.0)
 
 	if GameState.control_mode == "rhythm":
